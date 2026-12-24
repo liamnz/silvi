@@ -25,6 +25,7 @@ A modern gradient boosted tree library that is a joy to use. It builds on 30 yea
 
 - Development is agentic. Liam judges how it feels ("does it spark joy?"). Claude owns the design and implementation.
 - Keep docs light: only this file, README.md (how to run and use silvi), DESIGN.md (the shape of the system) and ROADMAP.md (the intended direction of development). Usage details go in the CLI help. Don't log small decisions; the code is the record. Changing our minds and the architecture is fine.
+- **Commit straight to main.** No pull requests or review ceremony.
 - **Every piece of work ends at the CLI.** Slice work thin enough that each piece finishes with a `silvi` command Liam can run and see output from, even if the output is intermediate or a prototype.
 - **Hand over to build intuition, not to explain everything.** With each piece, give the command to run, what to notice in the output, and one idea about Blood or about how silvi works inside, explained simply. Liam doesn't need every detail. (This format is a starting point; change it if it isn't working.)
 - Liam prefers intuitive, example-led explanations.
