@@ -12,7 +12,7 @@ priv fn everything(trees: u64, step_size: f64) -> Fit.Options {
 
 test "a fit starts from the average outcome" {
     provide { std.tasks.PoolTasks } {
-        assert fitted(PLATEAUS, everything(1, 1.0))?.ensemble.start == 27.5
+        assert fitted(PLATEAUS, everything(1, 1.0))?.model.ensemble.start == 27.5
     }
 }
 
@@ -41,7 +41,7 @@ test "a step size scales how far each tree moves the predictions" {
 test "fitting stops when no tree can remove more loss" {
     provide { std.tasks.PoolTasks } {
         let model = fitted(PLATEAUS, everything(50, 1.0))?
-        assert model.ensemble.trees.len() == 1
+        assert model.model.ensemble.trees.len() == 1
     }
 }
 

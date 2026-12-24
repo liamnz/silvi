@@ -4,7 +4,7 @@ A fast, transparent gradient boosted tree library and CLI, written from scratch 
 
 ## Status
 
-Just starting. Blood is an early pre-alpha, and so is silvi. So far silvi can read a CSV file, sort a column into buckets, find the best first split, grow one tree and fit a model of many trees, showing its work at each step. Saving a model and predicting come next.
+Just starting. Blood is an early pre-alpha, and so is silvi. So far silvi can read a CSV file, sort a column into buckets, find the best first split, grow one tree, fit a model of many trees, save it and predict with it, showing its work at each step.
 
 ## Set up
 
@@ -35,6 +35,7 @@ bin/silvi bins data/california_housing.csv median_income --buckets 12   # one co
 bin/silvi split data/california_housing.csv --outcome median_house_value # the best first question a tree can ask
 bin/silvi tree data/california_housing.csv --outcome median_house_value --leaves 6   # one whole tree
 bin/silvi fit data/california_housing.csv --outcome median_house_value    # fit a model and watch the loss fall
+bin/silvi predict data/california_housing.csv        # predict with the model that fit saved in model.silvi
 bin/silvi bench                                      # how fast the kernel is on this machine
 ```
 

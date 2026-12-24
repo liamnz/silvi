@@ -92,7 +92,7 @@ priv fn cuts_for(numbers: [f64], limit: u64) -> Vec<f64> {
         let buckets_left = limit - cuts.len()
         if buckets_left == 1 { break }
         if one_bucket_per_value || in_bucket * buckets_left >= rows_left {
-            cuts.push((tallies[i].value + tallies[i + 1].value) / 2.0)
+            cuts.push(tallies[i].value / 2.0 + tallies[i + 1].value / 2.0)
             rows_left -= in_bucket
             in_bucket = 0
         }

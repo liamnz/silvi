@@ -1,0 +1,135 @@
+namespace silvi
+
+pub struct Predicted {
+    pub outcome: str
+    pub trees: u64
+    pub trees_in_model: u64
+    pub predictions: Vec<f64>
+    pub outcomes: Option<Vec<f64>>
+    pub loss: Option<f64>
+}
+
+pub fn predict(data_path: str, model_path: str, trees: Option<u64>, save_to: Option<str>) -> Predicted needs { std.sys.Fs } fails { Error } {
+    let model = Model.read(model_path)?
+    let predicted = read_with_text(data_path, model.text_columns())?.predicted(model, trees)?
+    if save_to is .Some(path) { write_text(path, predicted.table().to_csv())? }
+    predicted
+}
+
+pub fn Table.predicted(table: Table, model: Model, trees: Option<u64>) -> Predicted fails { Error } {
+    let trees_in_model = model.ensemble.trees.len()
+    let used = trees ?? trees_in_model
+    if used > trees_in_model {
+        fail Error {
+            message: "The model has $trees_in_model trees, so it can't predict with the first $used.",
+            advice: "Leave --trees out to use them all, or give a smaller number to see an earlier stage of the model.",
+        }
+    }
+    let predictions = model.predict(table, used)?
+    let outcomes: Option<Vec<f64>> = .None
+    for column in table.columns {
+        if column.name == model.outcome && column.values is .Numbers(actual) { outcomes = .Some(actual.clone()) }
+    }
+    let loss: Option<f64> = if outcomes is .Some(actual) { mean_squared_miss(predictions, actual) } else { .None }
+    Predicted { outcome: model.outcome.clone(), trees: used, trees_in_model, predictions, outcomes, loss }
+}
+
+priv fn mean_squared_miss(predictions: [f64], actual: [f64]) -> Option<f64> {
+    let sum = 0.0
+    let rows: u64 = 0
+    for row in 0..actual.len() {
+        if std.f64.is_nan(actual[row]) { continue }
+        let miss = actual[row] - predictions[row]
+        sum += miss * miss
+        rows += 1
+    }
+    if rows == 0 { .None } else { .Some(sum / rows.to_f64()) }
+}
+
+pub fn Predicted.table(predicted: Predicted) -> Table {
+    Table {
+        rows: predicted.predictions.len(),
+        columns: [Column { name: "predicted_${predicted.outcome}", values: .Numbers(predicted.predictions.clone()), missing: 0 }],
+    }
+}
+
+priv enum Step {
+    Collect(f64)
+    Always(Tree.NodeId)
+    Below { column: u64, cut: f64, missing: Tree.NodeId, yes: Tree.NodeId, no: Tree.NodeId }
+    Present { column: u64, missing: Tree.NodeId, yes: Tree.NodeId }
+    Level { column: u64, missing: Tree.NodeId, next: Vec<Tree.NodeId> }
+}
+
+pub fn Model.predict(model: Model, table: Table, trees: u64) -> Vec<f64> fails { Error } requires trees <= model.ensemble.trees.len() {
+    let predictions = Vec.filled(table.rows, model.ensemble.start)
+    for tree in model.ensemble.trees[..trees] {
+        let steps: Vec<Step> = []
+        for node in tree.nodes { steps.push(model.step(table, node)?) }
+        for row in 0..table.rows { predictions[row] += collected(steps, table, row) }
+    }
+    predictions
+}
+
+priv fn collected(steps: [Step], table: Table, row: u64) -> f64 {
+    let at = Tree.root()
+    loop {
+        at = match steps[at.index()] {
+            .Collect(value) => return value,
+            .Always(next) => next,
+            .Below { column, cut, missing, yes, no } => {
+                let x = table.columns[column].number(row)
+                if std.f64.is_nan(x) { missing } else if x < cut { yes } else { no }
+            }
+            .Present { column, missing, yes } => if std.f64.is_nan(table.columns[column].number(row)) { missing } else { yes },
+            .Level { column, missing, next } => if table.columns[column].level(row) is .Some(level) { next[level.to_u64()] } else { missing },
+        }
+    }
+}
+
+priv fn Column.number(column: Column, row: u64) -> f64 {
+    if column.values is .Numbers(numbers) { numbers[row] } else { std.f64.NAN }
+}
+
+priv fn Column.level(column: Column, row: u64) -> Option<u32> {
+    if column.values is .Text { codes, .. } { codes[row] } else { .None }
+}
+
+priv fn Model.step(model: Model, table: Table, node: Tree.Node) -> Step fails { Error } {
+    match node {
+        .Leaf { value, .. } => .Collect(value),
+        .Split { column: name, question, missing_go, yes, no, .. } => {
+            let missing = if missing_go == .Yes { yes } else { no }
+            let column = table.columns.find_index { column => column.name == name } ?? {
+                fail Error {
+                    message: "The model asks about the column \"$name\", which this file doesn't have.",
+                    advice: "Predict from a file with the same columns the model was fitted on. The outcome column isn't needed.",
+                }
+            }
+            if table.columns[column].missing == table.rows { return .Always(missing) }
+            let fitted_on_text = model.feature(name) is .Some(feature) && model.features[feature].holds is .Text { .. }
+            match (table.columns[column].values, question) {
+                (.Numbers(_), _) if fitted_on_text => fail wrong_kind(name, "text", "numbers"),
+                (.Text { .. }, _) if !fitted_on_text => fail wrong_kind(name, "numbers", "text"),
+                (.Numbers(_), .Below(cut)) => .Below { column, cut, missing, yes, no },
+                (.Numbers(_), .Present) => .Present { column, missing, yes },
+                (.Text { levels, .. }, .OneOf(chosen)) => .Level { column, missing, next: [model.next_for(name, level, missing, if chosen.any({ one => one == level }) { yes } else { no }) for level in levels] },
+                (.Text { levels, .. }, .Present) => .Level { column, missing, next: [model.next_for(name, level, missing, yes) for level in levels] },
+                (.Numbers(_), .OneOf(_)) => fail wrong_kind(name, "text", "numbers"),
+                (.Text { .. }, .Below(_)) => fail wrong_kind(name, "numbers", "text"),
+            }
+        }
+    }
+}
+
+priv fn Model.next_for(model: Model, name: str, level: str, unseen: Tree.NodeId, seen: Tree.NodeId) -> Tree.NodeId {
+    let .Some(feature) = model.feature(name) else { return unseen }
+    if model.features[feature].holds is .Text { levels } && levels.any({ fitted => fitted == level }) { seen } else { unseen }
+}
+
+priv fn wrong_kind(name: str, fitted_on: str, found: str) -> Error {
+    Error {
+        message: "The column \"$name\" held $fitted_on when the model was fitted, but in this file it holds $found.",
+        advice: "Run \"silvi columns\" on both files to see how silvi reads them.",
+    }
+}

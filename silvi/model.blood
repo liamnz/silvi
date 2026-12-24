@@ -1,0 +1,120 @@
+namespace silvi
+
+pub const MODEL_FORMAT: u64 = 1
+
+@derive(std.Json) pub enum Model.Holds {
+    Numbers
+    Text { levels: Vec<str> }
+}
+
+@derive(std.Json) pub struct Model.Feature {
+    pub name: str
+    pub holds: Model.Holds
+}
+
+@derive(std.Json) pub struct Model {
+    pub format: u64
+    pub outcome: str
+    pub options: Fit.Options
+    pub features: Vec<Model.Feature>
+    pub ensemble: Ensemble
+}
+
+pub fn Training.model_features(training: Training) -> Vec<Model.Feature> {
+    [Model.Feature {
+        name: feature.name.clone(),
+        holds: match feature.binned.bins {
+            .Cuts(_) => .Numbers,
+            .Levels(levels) => .Text { levels: levels.clone() },
+        },
+    } for feature in training.features]
+}
+
+pub fn Model.feature(model: Model, name: str) -> Option<u64> {
+    model.features.find_index { feature => feature.name == name }
+}
+
+pub fn Model.text_columns(model: Model) -> Vec<str> {
+    [feature.name.clone() for feature in model.features if feature.holds is .Text { .. }]
+}
+
+pub fn Model.to_json(model: Model) -> str {
+    std.json.encode(model)
+}
+
+pub fn Model.parse_json(text: [u8]) -> Model fails { Error } {
+    let model = std.json.decode_bytes<Model>(text) catch {
+        std.json.Bad { .. } => fail not_a_model("it doesn't have a model's layout"),
+    }
+    if model.format != MODEL_FORMAT {
+        fail Error {
+            message: "This model is in format ${model.format}, and this silvi reads format $MODEL_FORMAT.",
+            advice: "Fit the model again with this version of silvi.",
+        }
+    }
+    for tree in model.ensemble.trees {
+        if !tree.grows_downward() { fail not_a_model("one of its trees doesn't lead down to leaves") }
+        for node in tree.nodes {
+            if !model.can_ask(node) { fail not_a_model("one of its trees asks a question its column can't answer") }
+        }
+    }
+    model
+}
+
+priv fn Model.can_ask(model: Model, node: Tree.Node) -> bool {
+    let .Split { column, question, .. } = node else { return true }
+    let .Some(feature) = model.feature(column) else { return false }
+    match (model.features[feature].holds, question) {
+        (.Numbers, .Below(_)) => true,
+        (.Text { .. }, .OneOf(_)) => true,
+        (_, .Present) => true,
+        (.Numbers, .OneOf(_)) => false,
+        (.Text { .. }, .Below(_)) => false,
+    }
+}
+
+priv fn not_a_model(why: str) -> Error {
+    Error {
+        message: "This file isn't a silvi model: $why.",
+        advice: "A model is the file \"silvi fit\" saves, usually model.silvi.",
+    }
+}
+
+pub fn Model.is_finite(model: Model) -> bool {
+    if !std.f64.is_finite(model.ensemble.start) { return false }
+    for tree in model.ensemble.trees {
+        for node in tree.nodes {
+            let finite = match node {
+                .Leaf { value, .. } => std.f64.is_finite(value),
+                .Split { question: .Below(cut), loss_removed, .. } => std.f64.is_finite(cut) && std.f64.is_finite(loss_removed),
+                .Split { loss_removed, .. } => std.f64.is_finite(loss_removed),
+            }
+            if !finite { return false }
+        }
+    }
+    true
+}
+
+pub fn Model.write(model: Model, path: str) needs { std.sys.Fs } fails { Error } {
+    if !model.is_finite() {
+        fail Error {
+            message: "The model holds a number too large to write down, so it wasn't saved.",
+            advice: "This happens when the outcome has values near the largest number a computer can hold. Rescale the outcome and fit again.",
+        }
+    }
+    write_text(path, model.to_json())?
+}
+
+pub fn Model.read(path: str) -> Model needs { std.sys.Fs } fails { Error } {
+    let text = std.sys.Fs.read(path) catch {
+        std.sys.IoError { kind: .NotFound, .. } => fail Error {
+            message: "There is no model at \"$path\".",
+            advice: "Fit one first with \"silvi fit\", or point at one with --model.",
+        },
+        error => fail Error {
+            message: "Can't read the model \"$path\": $error.",
+            advice: "Check that it is a file you are allowed to open.",
+        },
+    }
+    Model.parse_json(text)?
+}

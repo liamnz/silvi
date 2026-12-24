@@ -1,12 +1,12 @@
 namespace silvi
 
-pub enum Question {
+@derive(std.Json) pub enum Question {
     Below(f64)
     OneOf(Vec<str>)
     Present
 }
 
-@derive(Copy, Eq) pub enum Side { Yes, No }
+@derive(Copy, Eq, std.Json) pub enum Side { Yes, No }
 
 pub fn Side.name(side: Side) -> str {
     match side {
@@ -58,7 +58,7 @@ pub fn Training.choice(training: Training, feature: u64, sums: [Sums], min_rows:
         }
     }
     let missing_go: Side = if cut.missing == yes_half { .Yes } else { .No }
-    let bucket_goes_yes = Vec.filled(sums.len(), false)
+    let bucket_goes_yes = Vec.filled(sums.len(), question is .Present)
     for bucket in yes_buckets { bucket_goes_yes[bucket] = true }
     bucket_goes_yes[missing_bucket] = missing_go == .Yes
     .Some(Choice {
@@ -84,13 +84,13 @@ pub fn Training.best_choice(training: Training, histograms: [Vec<Sums>], min_row
     best
 }
 
-pub struct Tree {
+@derive(std.Json) pub struct Tree {
     pub nodes: Vec<Tree.Node>
 }
 
-@derive(Copy, Eq) pub struct Tree.NodeId { priv raw: u32 }
+@derive(Copy, Eq, std.Json) @std.Json(transparent) pub struct Tree.NodeId { priv raw: u32 }
 
-pub enum Tree.Node {
+@derive(std.Json) pub enum Tree.Node {
     Leaf { rows: u64, value: f64 }
     Split {
         column: str
@@ -116,6 +116,20 @@ pub fn Tree.node(tree: Tree, id: Tree.NodeId) -> view Tree.Node {
 priv fn Tree.add_leaf(mut tree: Tree, sums: Sums) -> Tree.NodeId {
     tree.nodes.push(.Leaf { rows: sums.rows, value: sums.mean_residual() })
     Tree.NodeId { raw: (tree.nodes.len() - 1).to_u32() }
+}
+
+pub fn Tree.NodeId.index(id: Tree.NodeId) -> u64 {
+    id.raw.to_u64()
+}
+
+pub fn Tree.grows_downward(tree: Tree) -> bool {
+    if tree.nodes.is_empty() { return false }
+    for at in 0..tree.nodes.len() {
+        if tree.nodes[at] is .Split { yes, no, .. } {
+            if yes.index() <= at || no.index() <= at || yes.index() >= tree.nodes.len() || no.index() >= tree.nodes.len() { return false }
+        }
+    }
+    true
 }
 
 pub fn Tree.loss_removed(tree: Tree) -> f64 {

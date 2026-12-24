@@ -12,12 +12,17 @@ priv struct Grid {
 }
 
 pub fn Table.parse_csv(data: [u8]) -> Table fails { Error } {
+    Table.parse_csv_with_text(data, [])?
+}
+
+pub fn Table.parse_csv_with_text(data: [u8], text_columns: [str]) -> Table fails { Error } {
     let grid = Grid.parse(data)?
     let rows = grid.cells.len() / grid.width - 1
     let columns: Vec<Column> = []
     for column in 0..grid.width {
         let name = text_of(data, grid.cells[column])?.trim()
-        columns.push(grid.column(data, column, rows, move name)?)
+        let numbers: Option<Vec<f64>> = if text_columns.any({ text => text == name }) { .None } else { grid.numbers(data, column, rows) }
+        columns.push(grid.column(data, column, rows, move name, move numbers)?)
     }
     Table { rows, columns }
 }
@@ -116,8 +121,8 @@ priv fn trimmed(data: [u8], cell: Cell) -> [u8] {
     data[cell.at..cell.at + cell.len].trim_ascii()
 }
 
-priv fn Grid.column(grid: Grid, data: [u8], column: u64, rows: u64, move name: str) -> Column fails { Error } {
-    if grid.numbers(data, column, rows) is .Some(numbers) {
+priv fn Grid.column(grid: Grid, data: [u8], column: u64, rows: u64, move name: str, move as_numbers: Option<Vec<f64>>) -> Column fails { Error } {
+    if as_numbers is .Some(numbers) {
         let missing = numbers.count { x => std.f64.is_nan(x) }
         return Column { name, values: .Numbers(numbers), missing }
     }
@@ -152,8 +157,32 @@ priv fn Grid.numbers(grid: Grid, data: [u8], column: u64, rows: u64) -> Option<V
         if is_missing(cell) {
             numbers.push(std.f64.NAN)
         } else {
-            numbers.push((try std.num.parse_f64_bytes(cell)).ok()?)
+            let number = (try std.num.parse_f64_bytes(cell)).ok()?
+            if !std.f64.is_finite(number) { return .None }
+            numbers.push(number)
         }
     }
     .Some(numbers)
+}
+
+pub fn Table.to_csv(table: Table) -> str {
+    let out = std.text.join([csv_cell(column.name) for column in table.columns], ",")
+    out.push("\n")
+    let missing = if table.columns.len() == 1 { "NA" } else { "" }
+    for row in 0..table.rows {
+        for at in 0..table.columns.len() {
+            if at > 0 { out.push(",") }
+            match table.columns[at].values {
+                .Numbers(numbers) => out.push(if std.f64.is_nan(numbers[row]) { missing } else { "${numbers[row]}" }),
+                .Text { codes, levels } => out.push(if codes[row] is .Some(level) { csv_cell(levels[level.to_u64()]) } else { missing }),
+            }
+        }
+        out.push("\n")
+    }
+    out
+}
+
+priv fn csv_cell(text: str) -> str {
+    if !text.contains(",") && !text.contains("\"") && !text.contains("\n") && !text.contains("\r") { return text.clone() }
+    "\"${text.replace("\"", "\"\"")}\""
 }

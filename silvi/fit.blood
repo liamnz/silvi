@@ -1,6 +1,6 @@
 namespace silvi
 
-@derive(Copy) pub struct Fit.Options {
+@derive(Copy, std.Json) pub struct Fit.Options {
     pub trees: u64 = 100
     pub step_size: f64 = 0.1
     pub max_leaves: u64 = 31
@@ -8,7 +8,7 @@ namespace silvi
     pub held_out: Option<HeldOut> = .Some(HeldOut { share: 0.2, seed: 1 })
 }
 
-pub struct Ensemble {
+@derive(std.Json) pub struct Ensemble {
     pub start: f64
     pub trees: Vec<Tree>
 }
@@ -20,17 +20,18 @@ pub struct Ensemble {
 }
 
 pub struct Fit {
-    pub outcome: str
     pub fit_rows: u64
     pub held_out_rows: u64
     pub without_outcome: u64
-    pub ensemble: Ensemble
+    pub model: Model
     pub rounds: Vec<Fit.Round>
     pub skipped: Vec<Skipped>
 }
 
-pub fn fit(path: str, outcome: str, options: Fit.Options) -> Fit needs { std.sys.Fs, std.tasks.Tasks } fails { Error } {
-    read(path)?.fit(outcome, options)?
+pub fn fit(path: str, outcome: str, options: Fit.Options, save_to: str) -> Fit needs { std.sys.Fs, std.tasks.Tasks } fails { Error } {
+    let fit = read(path)?.fit(outcome, options)?
+    fit.model.write(save_to)?
+    fit
 }
 
 pub fn Table.fit(table: Table, outcome: str, options: Fit.Options) -> Fit needs { std.tasks.Tasks } fails { Error } {
@@ -46,8 +47,10 @@ pub fn Table.fit(table: Table, outcome: str, options: Fit.Options) -> Fit needs 
         rounds.push(training.round(ensemble.trees.len()))
     }
     Fit {
-        outcome: training.outcome, fit_rows: training.fit_rows.len(), held_out_rows: training.held_out_rows.len(),
-        without_outcome: training.without_outcome, ensemble, rounds, skipped: training.skipped,
+        fit_rows: training.fit_rows.len(), held_out_rows: training.held_out_rows.len(),
+        without_outcome: training.without_outcome,
+        model: Model { format: MODEL_FORMAT, outcome: training.outcome, options, features: training.model_features(), ensemble },
+        rounds, skipped: training.skipped,
     }
 }
 

@@ -15,7 +15,7 @@ pub struct Skipped {
     NoAllowedCut
 }
 
-@derive(Copy) pub struct HeldOut {
+@derive(Copy, std.Json) pub struct HeldOut {
     pub share: f64
     pub seed: u64
 }
