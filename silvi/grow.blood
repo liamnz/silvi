@@ -121,20 +121,22 @@ pub struct Grown {
 
 pub struct Grown.Leaf {
     pub node: Tree.NodeId
+    pub value: f64
     pub fit_rows: Vec<u64>
     pub held_out_rows: Vec<u64>
 }
 
 priv struct Growing {
-    leaf: Grown.Leaf
-    choice: Choice
+    priv leaf: Grown.Leaf
+    priv choice: Choice
 }
 
 pub fn Training.grow(training: Training, max_leaves: u64, min_rows: u64) -> Grown requires max_leaves >= 1 && min_rows >= 1 {
     let grown = Grown { tree: Tree { nodes: [] }, leaves: [] }
-    let root = grown.tree.add_leaf(total(training.fit_rows, training.residuals, training.weights))
+    let root_sums = total(training.fit_rows, training.residuals, training.weights)
+    let root = grown.tree.add_leaf(root_sums)
     let growing: Vec<Growing> = []
-    training.consider(mut grown, mut growing, Grown.Leaf { node: root, fit_rows: training.fit_rows.clone(), held_out_rows: training.held_out_rows.clone() }, min_rows)
+    training.consider(mut grown, mut growing, Grown.Leaf { node: root, value: root_sums.mean_residual(), fit_rows: training.fit_rows.clone(), held_out_rows: training.held_out_rows.clone() }, min_rows)
     let leaves: u64 = 1
     while leaves < max_leaves {
         let .Some(Growing { leaf, choice }) = take_most_promising(mut growing) else { break }
@@ -154,8 +156,8 @@ pub fn Training.grow(training: Training, max_leaves: u64, min_rows: u64) -> Grow
             yes,
             no,
         }
-        training.consider(mut grown, mut growing, Grown.Leaf { node: yes, fit_rows: fit.yes, held_out_rows: held_out.yes }, min_rows)
-        training.consider(mut grown, mut growing, Grown.Leaf { node: no, fit_rows: fit.no, held_out_rows: held_out.no }, min_rows)
+        training.consider(mut grown, mut growing, Grown.Leaf { node: yes, value: choice.yes.mean_residual(), fit_rows: fit.yes, held_out_rows: held_out.yes }, min_rows)
+        training.consider(mut grown, mut growing, Grown.Leaf { node: no, value: choice.no.mean_residual(), fit_rows: fit.no, held_out_rows: held_out.no }, min_rows)
         leaves += 1
     }
     for unfinished in move growing { grown.leaves.push(unfinished.leaf) }
@@ -171,11 +173,12 @@ priv fn Training.consider(training: Training, mut grown: Grown, mut growing: Vec
 }
 
 priv fn take_most_promising(mut growing: Vec<Growing>) -> Option<Growing> {
+    if growing.is_empty() { return .None }
     let best: u64 = 0
     for at in 1..growing.len() {
         if growing[at].choice.loss_removed > growing[best].choice.loss_removed { best = at }
     }
-    (try growing.swap_remove(best)).ok()
+    .Some(growing.swap_remove(best) catch { NotFound { .. } => return .None })
 }
 
 pub struct TreeLook {
@@ -196,7 +199,7 @@ pub fn tree(path: str, outcome: str, max_leaves: u64, min_rows: u64) -> TreeLook
 pub fn Table.tree_look(table: Table, outcome: str, max_leaves: u64, min_rows: u64) -> TreeLook fails { Error } {
     validate_min_rows(min_rows)?
     validate_max_leaves(max_leaves)?
-    let training = table.training(outcome, HeldOut.none())?
+    let training = table.training(outcome, .None)?
     let tree = training.grow(max_leaves, min_rows).tree
     let loss = training.loss()
     TreeLook {
@@ -205,4 +208,12 @@ pub fn Table.tree_look(table: Table, outcome: str, max_leaves: u64, min_rows: u6
         loss_after: std.num.max(loss - tree.loss_removed(), 0.0),
         tree, skipped: training.skipped,
     }
+}
+
+pub fn Grown.scaled(move grown: Grown, by: f64) -> Grown {
+    for node in mut grown.tree.nodes {
+        if node is .Leaf { rows, value } { node = .Leaf { rows, value: value * by } }
+    }
+    for leaf in mut grown.leaves { leaf.value *= by }
+    grown
 }

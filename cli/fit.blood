@@ -25,7 +25,8 @@ priv fn fit(file: str, outcome: str, options: silvi.Fit.Options) -> str needs { 
         out.push("  ${right(count(round.trees), 5)}  ${right(number(std.f64.sqrt(round.loss)), 12)}")
         if round.held_out_loss is .Some(loss) {
             let miss = std.f64.sqrt(loss)
-            out.push("  ${right(number(miss), 16)}  ${std.text.repeat("█", std.f64.round(miss / first * 30.0).to_u64())}")
+            let bar = if first > 0.0 { std.f64.round(miss / first * 30.0).to_u64() } else { 0 }
+            out.push("  ${right(number(miss), 16)}  ${std.text.repeat("█", bar)}")
         }
         out.push("\n")
     }
@@ -34,7 +35,9 @@ priv fn fit(file: str, outcome: str, options: silvi.Fit.Options) -> str needs { 
         out.push("${skipped.column} was ${why_skipped(skipped.reason, options.min_rows)}.\n")
     }
     out.push("${count(grown)} trees of up to ${count(options.max_leaves)} leaves, step size ${number(options.step_size)}, fitted in $took.\n")
-    if grown < options.trees {
+    if grown == 0 {
+        out.push("No question about any column removes any loss, so the model is just the average outcome.\n")
+    } else if grown < options.trees {
         out.push("silvi stopped early: after ${count(grown)} trees no question removed any more loss.\n")
     }
     let best = model.best_round()

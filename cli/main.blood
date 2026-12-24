@@ -95,7 +95,7 @@ pub fn run(command: Command) -> str needs { std.sys.Fs, std.sys.Clock } fails { 
         .Split { file, outcome, min_rows } => split(file, outcome, min_rows)?,
         .Tree { file, outcome, leaves, min_rows } => tree(file, outcome, leaves, min_rows)?,
         .Fit { file, outcome, trees, step_size, leaves, min_rows, held_out, seed } => fit(file, outcome, silvi.Fit.Options {
-            trees, step_size, max_leaves: leaves, min_rows, held_out: silvi.HeldOut { share: held_out, seed },
+            trees, step_size, max_leaves: leaves, min_rows, held_out: if held_out == 0.0 { .None } else { .Some(silvi.HeldOut { share: held_out, seed }) },
         })?,
         .Bench { rows, features, repeats } => bench(rows, features, repeats)?,
     }

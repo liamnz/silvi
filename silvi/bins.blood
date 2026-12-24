@@ -30,9 +30,14 @@ pub fn Column.binned(column: Column, limit: u64) -> Binned fails { TooManyLevels
 pub fn Column.bins(column: Column, limit: u64) -> Bins fails { TooManyLevels } requires limit >= 2 && limit <= BUCKET_LIMIT {
     match column.values {
         .Numbers(numbers) => .Cuts(cuts_for(numbers, limit)),
-        .Text { levels, .. } => {
-            if levels.len() > limit { fail TooManyLevels { levels: levels.len(), limit } }
-            .Levels(levels.clone())
+        .Text { codes, levels } => {
+            let has_a_row = Vec.filled(levels.len(), false)
+            for code in codes {
+                if code is .Some(level) { has_a_row[level.to_u64()] = true }
+            }
+            let seen = [levels[level].clone() for level in 0..levels.len() if has_a_row[level]]
+            if seen.len() > limit { fail TooManyLevels { levels: seen.len(), limit } }
+            .Levels(seen)
         }
     }
 }
@@ -46,12 +51,16 @@ pub fn Bins.value_buckets(bins: Bins) -> u64 {
 
 pub fn Bins.codes(bins: Bins, column: Column) -> Vec<u8> {
     let missing_bucket = bins.value_buckets().to_u8()
-    match column.values {
-        .Numbers(numbers) => {
-            let .Cuts(cuts) = bins else { return Vec.filled(numbers.len(), missing_bucket) }
+    match bins {
+        .Cuts(cuts) => {
+            let .Numbers(numbers) = column.values else { assert false; return [] }
             [if std.f64.is_nan(x) { missing_bucket } else { bucket_of(cuts, x) } for x in numbers]
         }
-        .Text { codes, .. } => [if code is .Some(level) && level.to_u64() < bins.value_buckets() { level.to_u8() } else { missing_bucket } for code in codes],
+        .Levels(binned_levels) => {
+            let .Text { codes, levels } = column.values else { assert false; return [] }
+            let bucket_of_level = [(binned_levels.find_index { binned => binned == level } ?? missing_bucket.to_u64()).to_u8() for level in levels]
+            [if code is .Some(level) { bucket_of_level[level.to_u64()] } else { missing_bucket } for code in codes]
+        }
     }
 }
 

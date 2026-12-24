@@ -20,10 +20,6 @@ pub struct Skipped {
     pub seed: u64
 }
 
-pub fn HeldOut.none() -> HeldOut {
-    HeldOut { share: 0.0, seed: 0 }
-}
-
 pub struct Training {
     pub outcome: str
     pub without_outcome: u64
@@ -36,32 +32,37 @@ pub struct Training {
     pub skipped: Vec<Skipped>
 }
 
-pub fn Table.training(table: Table, outcome: str, held_out: HeldOut) -> Training fails { Error } {
-    if held_out.share < 0.0 || held_out.share > 0.9 {
-        fail Error {
-            message: "The share of rows to hold out must be from 0 to 0.9, but it was ${held_out.share}.",
-            advice: "The usual setting is 0.2, which holds out one row in five.",
-        }
-    }
-    let .Numbers(outcomes) = table.column(outcome)?.values else {
+pub fn Table.training(table: Table, outcome: str, held_out: Option<HeldOut>) -> Training fails { Error } {
+    let .Numbers(every_outcome) = table.column(outcome)?.values else {
         fail Error {
             message: "The outcome column \"$outcome\" holds text.",
             advice: "For now silvi can only predict a number. Estimating probabilities comes later.",
         }
     }
-    let with_outcome = [row for row in 0..table.rows if !std.f64.is_nan(outcomes[row])]
-    let rng = std.rand.seeded(held_out.seed)
-    let is_held_out = [rng.unit() < held_out.share for _ in with_outcome]
-    let fit_rows = [row for row in 0..with_outcome.len() if !is_held_out[row]]
-    let held_out_rows = [row for row in 0..with_outcome.len() if is_held_out[row]]
-    if fit_rows.is_empty() {
+    let with_outcome = [row for row in 0..table.rows if !std.f64.is_nan(every_outcome[row])]
+    if with_outcome.is_empty() {
         fail Error {
-            message: "No row is left to learn the outcome, \"$outcome\", from.",
-            advice: "Choose an outcome column that has values, in a file with more rows.",
+            message: "No row has a value for the outcome, \"$outcome\".",
+            advice: "Choose an outcome column that has values.",
         }
     }
-    let start = fit_rows.fold(0.0) { sum, row => sum + outcomes[with_outcome[row]] } / fit_rows.len().to_f64()
-    let residuals = [outcomes[row] - start for row in with_outcome]
+    let outcomes = [every_outcome[row] for row in with_outcome]
+    let is_held_out: Vec<bool> = if held_out is .Some(HeldOut { share, seed }) {
+        let rng = std.rand.seeded(seed)
+        [rng.unit() < share for _ in outcomes]
+    } else {
+        Vec.filled(outcomes.len(), false)
+    }
+    let fit_rows = [row for row in 0..outcomes.len() if !is_held_out[row]]
+    let held_out_rows = [row for row in 0..outcomes.len() if is_held_out[row]]
+    if fit_rows.is_empty() {
+        fail Error {
+            message: "Every one of the ${outcomes.len()} rows was held out, so none is left to learn from.",
+            advice: "Hold out a smaller share, or use a file with more rows.",
+        }
+    }
+    let start = fit_rows.fold(0.0) { sum, row => sum + outcomes[row] } / fit_rows.len().to_f64()
+    let residuals = [y - start for y in outcomes]
 
     let features: Vec<Feature> = []
     let skipped: Vec<Skipped> = []

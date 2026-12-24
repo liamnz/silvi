@@ -5,7 +5,7 @@ namespace silvi
     pub step_size: f64 = 0.1
     pub max_leaves: u64 = 31
     pub min_rows: u64 = 20
-    pub held_out: HeldOut = HeldOut { share: 0.2, seed: 1 }
+    pub held_out: Option<HeldOut> = .Some(HeldOut { share: 0.2, seed: 1 })
 }
 
 pub struct Ensemble {
@@ -39,10 +39,10 @@ pub fn Table.fit(table: Table, outcome: str, options: Fit.Options) -> Fit fails 
     let ensemble = Ensemble { start: training.start, trees: [] }
     let rounds: Vec<Fit.Round> = [training.round(0)]
     for _ in 0..options.trees {
-        let grown = training.grow(options.max_leaves, options.min_rows)
+        let grown = training.grow(options.max_leaves, options.min_rows).scaled(options.step_size)
         if grown.tree.leaves() == 1 { break }
-        training.learn(grown, options.step_size)
-        ensemble.trees.push(Tree.scaled(move grown.tree, options.step_size))
+        training.learn(grown.leaves)
+        ensemble.trees.push(grown.tree)
         rounds.push(training.round(ensemble.trees.len()))
     }
     Fit {
@@ -54,6 +54,12 @@ pub fn Table.fit(table: Table, outcome: str, options: Fit.Options) -> Fit fails 
 priv fn Fit.Options.validate(options: Fit.Options) fails { Error } {
     validate_min_rows(options.min_rows)?
     validate_max_leaves(options.max_leaves)?
+    if options.held_out is .Some(HeldOut { share, .. }) && !(share > 0.0 && share <= 0.9) {
+        fail Error {
+            message: "The share of rows to hold out must be above 0 and at most 0.9, but it was $share.",
+            advice: "The usual setting is 0.2, which holds out one row in five.",
+        }
+    }
     if options.trees == 0 {
         fail Error {
             message: "A fit needs at least 1 tree.",
@@ -72,20 +78,11 @@ priv fn Training.round(training: Training, trees: u64) -> Fit.Round {
     Fit.Round { trees, loss: training.loss(), held_out_loss: training.held_out_loss() }
 }
 
-priv fn Training.learn(mut training: Training, grown: Grown, step_size: f64) {
-    for leaf in grown.leaves {
-        let .Leaf { value, .. } = grown.tree.node(leaf.node) else { continue }
-        let step = step_size * value
-        for row in leaf.fit_rows { training.residuals[row] -= step }
-        for row in leaf.held_out_rows { training.residuals[row] -= step }
+priv fn Training.learn(mut training: Training, leaves: [Grown.Leaf]) {
+    for leaf in leaves {
+        for row in leaf.fit_rows { training.residuals[row] -= leaf.value }
+        for row in leaf.held_out_rows { training.residuals[row] -= leaf.value }
     }
-}
-
-pub fn Tree.scaled(move tree: Tree, by: f64) -> Tree {
-    for node in mut tree.nodes {
-        if node is .Leaf { rows, value } { node = .Leaf { rows, value: value * by } }
-    }
-    tree
 }
 
 pub fn Fit.best_round(fit: Fit) -> Fit.Round {

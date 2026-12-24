@@ -7,7 +7,7 @@ priv fn fitted(csv: str, options: Fit.Options) -> Fit fails { Error } {
 }
 
 priv fn everything(trees: u64, step_size: f64) -> Fit.Options {
-    Fit.Options { trees, step_size, min_rows: 1, held_out: HeldOut.none() }
+    Fit.Options { trees, step_size, min_rows: 1, held_out: .None }
 }
 
 test "a fit starts from the average outcome" {
@@ -51,4 +51,12 @@ test "the same seed holds out the same rows" {
 test "a step size of zero is an error" {
     let table = Table.parse_csv(PLATEAUS)?
     assert (try table.fit("y", everything(1, 0.0))).is_err()
+}
+
+test "a text value seen only in held-out rows is treated as missing" {
+    let fitted_on = Column { name: "town", values: .Text { codes: [.Some(0), .Some(0)], levels: ["a", "b"] }, missing: 0 }
+    let scored_on = Column { name: "town", values: .Text { codes: [.Some(0), .Some(1)], levels: ["a", "b"] }, missing: 0 }
+    let bins = fitted_on.bins(255)?
+    assert bins.value_buckets() == 1
+    assert bins.codes(scored_on) == [0, 1]
 }

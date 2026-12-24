@@ -31,7 +31,7 @@ pub fn split(path: str, outcome: str, min_rows: u64) -> SplitLook needs { std.sy
 
 pub fn Table.split_look(table: Table, outcome: str, min_rows: u64) -> SplitLook fails { Error } {
     validate_min_rows(min_rows)?
-    let training = table.training(outcome, HeldOut.none())?
+    let training = table.training(outcome, .None)?
     let loss = training.loss()
     let candidates: Vec<SplitLook.Candidate> = []
     let without_cut: Vec<Skipped> = []

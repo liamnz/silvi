@@ -1,7 +1,7 @@
 namespace silvi
 
 priv fn grown(csv: str, max_leaves: u64) -> Tree fails { Error } {
-    Table.parse_csv(csv)?.training("y", HeldOut.none())?.grow(max_leaves, 1).tree
+    Table.parse_csv(csv)?.training("y", .None)?.grow(max_leaves, 1).tree
 }
 
 priv const STEPS: str = "x,y\n1,0\n2,0\n3,10\n4,10\n5,50\n6,50\n"
