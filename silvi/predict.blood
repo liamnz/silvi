@@ -2,6 +2,8 @@ namespace silvi
 
 pub struct Predicted {
     pub outcome: str
+    pub family: Family
+    pub probability_of: Option<str>
     pub trees: u64
     pub trees_in_model: u64
     pub predictions: Vec<f64>
@@ -32,37 +34,37 @@ pub fn Table.predicted(table: Table, model: Model, trees: Option<u64>) -> Predic
             advice: "Leave --trees out to use them all, or give a smaller number to see an earlier stage of the model.",
         }
     }
-    let predictions = model.predict(table, used)?
-    let outcomes: Option<Vec<f64>> = match table.columns.find({ column => column.name == model.outcome }) {
-        .Some(Column { values: .Numbers(actual), .. }) => .Some(actual.clone()),
-        _ => .None,
-    }
+    let scores = model.predict(table, used)?
+    let outcomes = model.outcomes_in(table)
     let fitted_rows: Option<Predicted.FittedRows> = if table.digest() == model.fitted.data_digest {
         .Some(Predicted.FittedRows {
             fit_rows: model.fitted.fit_rows, held_out_rows: model.fitted.held_out_rows,
             held_out_loss: model.fitted.rounds[used].held_out_loss,
         })
     } else { .None }
-    let loss: Option<f64> = if outcomes is .Some(actual) { mean_squared_error(predictions, actual) } else { .None }
-    Predicted { outcome: model.outcome.clone(), trees: used, trees_in_model, predictions, outcomes, loss, fitted_rows }
+    let loss: Option<f64> = if outcomes is .Some(actual) { model.family.mean_loss(actual, scores) } else { .None }
+    Predicted {
+        outcome: model.outcome.clone(), family: model.family, probability_of: model.probability_of.clone(),
+        trees: used, trees_in_model,
+        predictions: [model.family.mean(score) for score in scores],
+        outcomes, loss, fitted_rows,
+    }
 }
 
-priv fn mean_squared_error(predictions: [f64], actual: [f64]) -> Option<f64> {
-    let sum = 0.0
-    let rows: u64 = 0
-    for row in 0..actual.len() {
-        if std.f64.is_nan(actual[row]) { continue }
-        let error = predictions[row] - actual[row]
-        sum += error * error
-        rows += 1
+priv fn Model.outcomes_in(model: Model, table: Table) -> Option<Vec<f64>> {
+    let column = table.columns.find({ column => column.name == model.outcome })?
+    match (column.values, model.probability_of) {
+        (.Numbers(actual), .None) if model.family == .Binary => .Some([if x == 0.0 || x == 1.0 { x } else { std.f64.NAN } for x in actual]),
+        (.Numbers(actual), .None) => .Some(actual.clone()),
+        (.Text { codes, levels }, .Some(yes)) => .Some([if code is .Some(level) { if levels[level.to_u64()] == yes { 1.0 } else { 0.0 } } else { std.f64.NAN } for code in codes]),
+        _ => .None,
     }
-    if rows == 0 { .None } else { .Some(sum / rows.to_f64()) }
 }
 
 pub fn Predicted.table(predicted: Predicted) -> Table {
     Table {
         rows: predicted.predictions.len(),
-        columns: [Column { name: "predicted_${predicted.outcome}", values: .Numbers(predicted.predictions.clone()), missing: 0 }],
+        columns: [Column { name: if predicted.family == .Binary { "probability_${predicted.outcome}" } else { "predicted_${predicted.outcome}" }, values: .Numbers(predicted.predictions.clone()), missing: 0 }],
     }
 }
 
@@ -124,12 +126,12 @@ priv fn Model.step(model: Model, table: Table, node: Tree.Node) -> Step fails { 
             match (table.columns[column].values, question) {
                 (.Numbers(_), _) if fitted_on_text => fail wrong_kind(name, "text", "numbers"),
                 (.Text { .. }, _) if !fitted_on_text => fail wrong_kind(name, "numbers", "text"),
-                (.Numbers(_), .Below(cut)) => .Below { column, cut, missing, yes, no },
+                (.Numbers(_), .Below { cut }) => .Below { column, cut, missing, yes, no },
                 (.Numbers(_), .Present) => .Present { column, missing, yes },
-                (.Text { levels, .. }, .OneOf(chosen)) => .Level { column, missing, next: [model.next_for(name, level, missing, if chosen.any({ one => one == level }) { yes } else { no }) for level in levels] },
+                (.Text { levels, .. }, .OneOf { levels: chosen }) => .Level { column, missing, next: [model.next_for(name, level, missing, if chosen.any({ one => one == level }) { yes } else { no }) for level in levels] },
                 (.Text { levels, .. }, .Present) => .Level { column, missing, next: [model.next_for(name, level, missing, yes) for level in levels] },
-                (.Numbers(_), .OneOf(_)) => fail wrong_kind(name, "text", "numbers"),
-                (.Text { .. }, .Below(_)) => fail wrong_kind(name, "numbers", "text"),
+                (.Numbers(_), .OneOf { .. }) => fail wrong_kind(name, "text", "numbers"),
+                (.Text { .. }, .Below { .. }) => fail wrong_kind(name, "numbers", "text"),
             }
         }
     }

@@ -55,3 +55,39 @@ pub fn trees(n: u64) -> str {
 pub fn rows(n: u64) -> str {
     if n == 1 { "1 row" } else { "${count(n)} rows" }
 }
+
+pub fn subject(outcome: str, family: silvi.Family, probability_of: Option<str>) -> str {
+    match (family, probability_of) {
+        (.Normal, _) => outcome.clone(),
+        (.Binary, .Some(value)) => "the probability that $outcome is $value",
+        (.Binary, .None) => "the probability that $outcome is 1",
+    }
+}
+
+pub fn shown_loss(family: silvi.Family, loss: f64) -> f64 {
+    match family {
+        .Normal => std.f64.sqrt(loss),
+        .Binary => loss,
+    }
+}
+
+pub fn loss_name(family: silvi.Family) -> str {
+    match family {
+        .Normal => "root mean squared error",
+        .Binary => "log loss",
+    }
+}
+
+pub fn loss_short(family: silvi.Family) -> str {
+    match family {
+        .Normal => "RMSE",
+        .Binary => "log loss",
+    }
+}
+
+pub fn loss_meaning(family: silvi.Family) -> str {
+    match family {
+        .Normal => "RMSE is the root mean squared error: the size of a typical error, in the outcome's own units.",
+        .Binary => "Log loss scores each probability against what happened: near 0 for being confident and right, large for being confident and wrong.",
+    }
+}

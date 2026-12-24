@@ -1,24 +1,30 @@
 namespace silvi_cli
 
-priv fn split(file: str, outcome: str, min_rows: u64) -> str needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } fails { silvi.Error } {
+priv fn split(file: str, outcome: str, asked: silvi.Family.Choice, min_rows: u64) -> str needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } fails { silvi.Error } {
     let timer = std.time.Timer.start()
-    let look = silvi.split(file, outcome, min_rows)?
+    let look = silvi.split(file, outcome, asked, min_rows)?
     let took = duration(timer)
-    let before = std.f64.sqrt(look.loss)
+    let before = shown_loss(look.family, look.loss)
 
-    let out = "Predicting ${look.outcome} from $file\n"
+    let binary = look.family == .Binary
+    let out = if binary { "Estimating ${subject(look.outcome, look.family, look.probability_of)}, from $file\n" } else { "Predicting ${look.outcome} from $file\n" }
     out.push("${count(look.rows)} rows")
     if look.without_outcome > 0 { out.push(", after leaving out ${count(look.without_outcome)} with no outcome") }
     out.push("\n\n")
-    out.push("With no questions asked, the best prediction for every row is the average, ${number(look.start)}.\n")
-    out.push("That gives a root mean squared error of ${number(before)}: the size of a typical error.\n\n")
+    if binary {
+        out.push("With no questions asked, the best estimate for every row is the overall rate, ${number(look.start)}.\n")
+        out.push("That gives a log loss of ${number(before)}. Lower is better, and 0 is perfect.\n\n")
+    } else {
+        out.push("With no questions asked, the best prediction for every row is the average, ${number(look.start)}.\n")
+        out.push("That gives a root mean squared error of ${number(before)}: the size of a typical error.\n\n")
+    }
 
     if look.candidates.is_empty() {
         out.push("No column offers a split that leaves at least ${count(min_rows)} rows on both sides.\n")
         return out
     }
     let best = look.candidates[0]
-    let after = std.f64.sqrt(best.loss)
+    let after = shown_loss(look.family, best.loss)
     let rows_width = std.num.max(std.text.str_width(count(best.yes.rows)), std.text.str_width(count(best.no.rows)))
     out.push("The best first question, out of every column and every bucket:\n\n")
     out.push("  ${full(best.column, best.question)}?\n")
@@ -27,7 +33,7 @@ priv fn split(file: str, outcome: str, min_rows: u64) -> str needs { std.sys.Fs,
     if best.missing_rows > 0 {
         out.push("The ${count(best.missing_rows)} rows with no ${best.column} go to \"${best.missing_go.name()}\", the side they resemble more.\n")
     }
-    out.push("Now the root mean squared error is ${number(after)}, down ${percent(1.0 - after / before)}.\n\n")
+    out.push("Now the ${loss_name(look.family)} is ${number(after)}, down ${percent(1.0 - after / before)}.\n\n")
 
     out.push("Why not another column? Each column's best question, and the share of the loss it removes:\n\n")
     let column_width: u64 = 6
@@ -54,16 +60,16 @@ priv fn split(file: str, outcome: str, min_rows: u64) -> str needs { std.sys.Fs,
 
 priv fn full(column: str, question: silvi.Question) -> str {
     match question {
-        .Below(cut) => "Is $column below ${number(cut)}",
-        .OneOf(levels) => if levels.len() == 1 { "Is $column ${levels[0]}" } else { "Is $column one of ${std.text.join(levels, ", ")}" },
+        .Below { cut } => "Is $column below ${number(cut)}",
+        .OneOf { levels } => if levels.len() == 1 { "Is $column ${levels[0]}" } else { "Is $column one of ${std.text.join(levels, ", ")}" },
         .Present => "Does $column have a value",
     }
 }
 
 priv fn short(question: silvi.Question) -> str {
     match question {
-        .Below(cut) => "below ${number(cut)}",
-        .OneOf(levels) => if levels.len() == 1 { "is ${levels[0]}" } else { "one of ${std.text.join(levels, ", ")}" },
+        .Below { cut } => "below ${number(cut)}",
+        .OneOf { levels } => if levels.len() == 1 { "is ${levels[0]}" } else { "one of ${std.text.join(levels, ", ")}" },
         .Present => "has a value",
     }
 }

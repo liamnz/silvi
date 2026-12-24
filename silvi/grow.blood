@@ -1,12 +1,12 @@
 namespace silvi
 
-@derive(std.Json) pub enum Question {
-    Below(f64)
-    OneOf(Vec<str>)
+@derive(std.Json) @std.Json(rename_all: "snake_case") pub enum Question {
+    Below { cut: f64 }
+    OneOf { levels: Vec<str> }
     Present
 }
 
-@derive(Copy, Eq, std.Json) pub enum Side { Yes, No }
+@derive(Copy, Eq, std.Json) @std.Json(rename_all: "snake_case") pub enum Side { Yes, No }
 
 pub fn Side.name(side: Side) -> str {
     match side {
@@ -37,7 +37,11 @@ pub fn Training.histograms(training: Training, rows: [u32]) -> Vec<Vec<Sums>> ne
 
 priv fn Training.share_histograms(training: Training, rows: [u32]) -> Vec<Vec<Sums>> {
     let leaf_residuals = gathered(training.residuals, rows)
-    [feature.histogram(rows, leaf_residuals) for feature in training.features]
+    let .Some(Reweighted { weights, .. }) = training.reweighted else {
+        return [feature.histogram(rows, leaf_residuals) for feature in training.features]
+    }
+    let leaf_weights = gathered(weights, rows)
+    [weighted_histogram(feature.binned.codes, rows, leaf_residuals, leaf_weights, feature.binned.value_buckets() + 1) for feature in training.features]
 }
 
 pub fn Training.choice(training: Training, feature: u64, sums: [Sums], min_rows: u64) -> Option<Choice> requires min_rows >= 1 {
@@ -54,8 +58,8 @@ pub fn Training.choice(training: Training, feature: u64, sums: [Sums], min_rows:
     let yes_buckets = if yes_half == .First { first } else { second }
     let question: Question = if second.is_empty() { .Present } else {
         match binned.bins {
-            .Cuts(cuts) => .Below(cuts[cut.first_buckets - 1]),
-            .Levels(levels) => .OneOf([levels[bucket].clone() for bucket in yes_buckets]),
+            .Cuts(cuts) => .Below { cut: cuts[cut.first_buckets - 1] },
+            .Levels(levels) => .OneOf { levels: [levels[bucket].clone() for bucket in yes_buckets] },
         }
     }
     let missing_go: Side = if cut.missing == yes_half { .Yes } else { .No }
@@ -69,7 +73,7 @@ pub fn Training.choice(training: Training, feature: u64, sums: [Sums], min_rows:
         no: if yes_half == .First { cut.second } else { cut.first },
         missing_rows: sums[missing_bucket].rows,
         missing_go,
-        loss_removed: cut.loss_removed / training.fit_rows.len().to_f64(),
+        loss_removed: cut.loss_removed * training.family.loss_removed_per_gain() / training.fit_rows.len().to_f64(),
         bucket_goes_yes,
     })
 }
@@ -91,7 +95,7 @@ pub fn Training.best_choice(training: Training, histograms: [Vec<Sums>], min_row
 
 @derive(Copy, Eq, std.Json) @std.Json(transparent) pub struct Tree.NodeId { priv raw: u32 }
 
-@derive(std.Json) pub enum Tree.Node {
+@derive(std.Json) @std.Json(rename_all: "snake_case") pub enum Tree.Node {
     Leaf { rows: u64, value: f64 }
     Split {
         column: str
@@ -164,7 +168,7 @@ priv struct Growing {
 pub fn Training.grow(training: Training, max_leaves: u64, min_rows: u64) -> Grown needs { std.tasks.Tasks } requires max_leaves >= 1 && min_rows >= 1 {
     let grown = Grown { tree: Tree { nodes: [] }, leaves: [], fit_rows: training.fit_rows.clone(), held_out_rows: training.held_out_rows.clone() }
     let spare: Vec<u32> = Vec.filled(std.num.max(grown.fit_rows.len(), grown.held_out_rows.len()), 0)
-    let root_sums = total(gathered(training.residuals, training.fit_rows))
+    let root_sums = training.total(training.fit_rows)
     let root = Grown.Leaf {
         node: grown.tree.add_leaf(root_sums), value: root_sums.mean_residual(),
         fit: Stretch { from: 0, to: grown.fit_rows.len() }, held_out: Stretch { from: 0, to: grown.held_out_rows.len() },
@@ -232,6 +236,8 @@ pub struct TreeLook {
     pub outcome: str
     pub rows: u64
     pub without_outcome: u64
+    pub family: Family
+    pub probability_of: Option<str>
     pub start: f64
     pub loss: f64
     pub loss_after: f64
@@ -239,21 +245,23 @@ pub struct TreeLook {
     pub skipped: Vec<Skipped>
 }
 
-pub fn tree(path: str, outcome: str, max_leaves: u64, min_rows: u64) -> TreeLook needs { std.sys.Fs, std.tasks.Tasks } fails { Error } {
-    read(path)?.tree_look(outcome, max_leaves, min_rows)?
+pub fn tree(path: str, outcome: str, asked: Family.Choice, max_leaves: u64, min_rows: u64) -> TreeLook needs { std.sys.Fs, std.tasks.Tasks } fails { Error } {
+    read(path)?.tree_look(outcome, asked, max_leaves, min_rows)?
 }
 
-pub fn Table.tree_look(table: Table, outcome: str, max_leaves: u64, min_rows: u64) -> TreeLook needs { std.tasks.Tasks } fails { Error } {
+pub fn Table.tree_look(table: Table, outcome: str, asked: Family.Choice, max_leaves: u64, min_rows: u64) -> TreeLook needs { std.tasks.Tasks } fails { Error } {
     validate_min_rows(min_rows)?
     validate_max_leaves(max_leaves)?
-    let training = table.training(outcome, .None)?
-    let tree = training.grow(max_leaves, min_rows).tree
+    let training = table.training(outcome, asked, .None)?
+    let grown = training.grow(max_leaves, min_rows)
     let loss = training.loss()
+    training.learn(grown)
     TreeLook {
         outcome: training.outcome, rows: training.fit_rows.len(), without_outcome: training.without_outcome,
+        family: training.family, probability_of: training.probability_of,
         start: training.start, loss,
-        loss_after: std.num.max(loss - tree.loss_removed(), 0.0),
-        tree, skipped: training.skipped,
+        loss_after: training.loss(),
+        tree: grown.tree, skipped: training.skipped,
     }
 }
 

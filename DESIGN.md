@@ -38,7 +38,7 @@ silvi is a pipeline of functions over plain data. Data flows left to right, and 
 
 These three interfaces are the hackable surface. Each is a small set of questions the Fitter asks, and anything that can answer them can do the job. There is no base class to inherit from. Built-in ones use the same interfaces as yours would.
 
-- **Loss** defines what "wrong" means. The Fitter asks it four things: what is a sensible starting prediction, what are each row's working residual and working weight given the current predictions, how do I convert a raw score to the outcome's scale (for example to a probability), and what is the loss on these rows. Gaussian, Bernoulli, Poisson and the rest are each one small `Loss`.
+- **Loss** defines what "wrong" means. The Fitter asks it four things: what is a sensible starting prediction, what are each row's working residual and working weight given the current predictions, how do I convert a raw score to the outcome's scale (for example to a probability), and what is the loss on these rows. Each family of outcome (normal, binary, Poisson and the rest) is one small `Loss`.
 - **Sampler** decides what each tree gets to see. Asked once per round: which rows, with what weights, and which features.
 - **Grower** builds one tree. It is given the bucket codes, the working residuals and weights, and any constraints. It decides which leaf to split next and when to stop, and it emits a trace event for every split it considers. Leaf-wise, depth-wise and oblivious trees are three Growers.
 

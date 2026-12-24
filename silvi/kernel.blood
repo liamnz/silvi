@@ -38,6 +38,18 @@ pub fn histogram(codes: [u8], rows: [u32], leaf_residuals: [f64], buckets: u64) 
     sums
 }
 
+pub fn weighted_histogram(codes: [u8], rows: [u32], leaf_residuals: [f64], leaf_weights: [f64], buckets: u64) -> Vec<Sums>
+    requires rows.len() == leaf_residuals.len() && rows.len() == leaf_weights.len() {
+    let sums = Vec.filled(buckets, Sums.none())
+    for at in 0..rows.len() {
+        let bucket = codes[rows[at].to_u64()].to_u64()
+        sums[bucket].rows += 1
+        sums[bucket].weight += leaf_weights[at]
+        sums[bucket].weighted_residual += leaf_residuals[at]
+    }
+    sums
+}
+
 pub fn Sums.minus(a: Sums, b: Sums) -> Sums requires a.rows >= b.rows {
     Sums { rows: a.rows - b.rows, weight: a.weight - b.weight, weighted_residual: a.weighted_residual - b.weighted_residual }
 }
@@ -62,6 +74,16 @@ pub fn total(leaf_residuals: [f64]) -> Sums {
     let sum = 0.0
     for residual in leaf_residuals { sum += residual }
     Sums { rows: leaf_residuals.len(), weight: leaf_residuals.len().to_f64(), weighted_residual: sum }
+}
+
+pub fn weighted_total(leaf_residuals: [f64], leaf_weights: [f64]) -> Sums requires leaf_residuals.len() == leaf_weights.len() {
+    let sum = 0.0
+    let weight = 0.0
+    for at in 0..leaf_residuals.len() {
+        sum += leaf_residuals[at]
+        weight += leaf_weights[at]
+    }
+    Sums { rows: leaf_residuals.len(), weight, weighted_residual: sum }
 }
 
 pub const SHARE_ROWS: u64 = 65536

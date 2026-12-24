@@ -7,6 +7,8 @@ namespace silvi
     pub min_rows: u64 = 20
     pub held_out: Option<HeldOut> = .Some(HeldOut { share: 0.2, seed: 1 })
     pub patience: Option<u64> = .Some(20)
+    pub family: Option<Family> = .None
+    pub probability_of: Option<str> = .None
 }
 
 @derive(Copy, Eq) pub enum Fit.End {
@@ -44,7 +46,7 @@ pub fn fit(path: str, outcome: str, options: Fit.Options, save_to: str) -> Fit n
 
 pub fn Table.fit(table: Table, outcome: str, options: Fit.Options) -> Fit needs { std.tasks.Tasks } fails { Error } {
     options.validate()?
-    let training = table.training(outcome, options.held_out)?
+    let training = table.training(outcome, Family.Choice { family: options.family, probability_of: options.probability_of.clone() }, options.held_out)?
     let ensemble = Ensemble { start: training.start, trees: [] }
     let rounds: Vec<Fit.Round> = [training.round(0)]
     let ended = Fit.End.AllTreesGrown
@@ -71,7 +73,7 @@ pub fn Table.fit(table: Table, outcome: str, options: Fit.Options) -> Fit needs 
         grown, ended, replaced_model: false,
         without_outcome: training.without_outcome,
         model: Model {
-            format: MODEL_FORMAT, outcome: training.outcome, options: options.clone(), features: training.model_features(), ensemble,
+            format: MODEL_FORMAT, outcome: training.outcome, family: training.family, probability_of: training.probability_of, options: options.clone(), features: training.model_features(), ensemble,
             fitted: Model.Fitted {
                 fit_rows: training.fit_rows.len(), held_out_rows: training.held_out_rows.len(),
                 data_digest: table.digest(), rounds,
@@ -112,13 +114,6 @@ priv fn Fit.Options.validate(options: Fit.Options) fails { Error } {
 
 priv fn Training.round(training: Training, trees: u64) -> Fit.Round {
     Fit.Round { trees, loss: training.loss(), held_out_loss: training.held_out_loss() }
-}
-
-priv fn Training.learn(mut training: Training, grown: Grown) {
-    for leaf in grown.leaves {
-        for row in grown.fit_rows[leaf.fit.from..leaf.fit.to] { training.residuals[row.to_u64()] -= leaf.value }
-        for row in grown.held_out_rows[leaf.held_out.from..leaf.held_out.to] { training.residuals[row.to_u64()] -= leaf.value }
-    }
 }
 
 priv fn Fit.Round.improves_on(round: Fit.Round, best: Fit.Round) -> bool {

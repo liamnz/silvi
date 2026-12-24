@@ -17,7 +17,7 @@ A modern gradient boosted tree library that is a joy to use. It builds on 30 yea
 - **Fast.** Never trade speed for features. Anything unused should cost nothing. Benchmark performance work.
 - **CPU only** for now.
 - **CLI only** for now. The CLI is a thin shell: parse arguments, call one public library function, and format the result. All the logic lives in the library, so other interfaces (such as Python) can be added later.
-- **Plain statistical language** in the code, CLI, output and docs. Use names like working residual and working weight (not gradient and hessian), loss (not objective), distribution families (Gaussian, Bernoulli, ...), estimating probabilities (not classification), outcome (never target, label or response), contributions (not SHAP values), held-out data (not validation set), and error and root mean squared error (not miss or typical miss).
+- **Plain statistical language** in the code, CLI, output and docs. Use names like working residual and working weight (not gradient and hessian), loss (not objective), plainly named distribution families (normal and binary, not Gaussian and Bernoulli), estimating probabilities (not classification), outcome (never target, label or response), contributions (not SHAP values), held-out data (not validation set), and error and root mean squared error (not miss or typical miss).
 - **Functional, not object-oriented.** Plain data passed through functions. Swappable parts are small interfaces, with no class hierarchies and no hidden state.
 - **Data formats:** read and write CSV, Arrow IPC, Parquet and Vortex.
 

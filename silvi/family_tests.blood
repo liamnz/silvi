@@ -1,0 +1,94 @@
+namespace silvi
+
+const WET: str = "rain,wet\n1,0\n2,0\n3,1\n4,1\n"
+
+const PASSED: str = "hours,passed\n1,no\n2,no\n3,no\n4,yes\n5,yes\n6,no\n7,yes\n8,yes\n9,yes\n10,yes\n"
+
+fn one_full_step() -> Fit.Options {
+    Fit.Options { trees: 1, step_size: 1.0, max_leaves: 2, min_rows: 1, held_out: .None }
+}
+
+fn near(a: f64, b: f64) -> bool {
+    std.f64.abs(a - b) < 1e-9
+}
+
+test "an outcome of 0s and 1s is read as binary, and other numbers as normal" {
+    provide { std.tasks.PoolTasks } {
+        assert Table.parse_csv(WET)?.fit("wet", one_full_step())?.model.family == .Binary
+        assert Table.parse_csv("rain,wet\n1,0\n2,0\n3,1\n4,2\n")?.fit("wet", one_full_step())?.model.family == .Normal
+        assert Table.parse_csv("rain,wet\n1,1\n2,1\n3,1\n4,1\n")?.fit("wet", one_full_step())?.model.family == .Normal
+    }
+}
+
+test "one tree moves each side by its summed residuals over its summed weights" {
+    provide { std.tasks.PoolTasks } {
+        let table = Table.parse_csv(WET)?
+        let model = table.fit("wet", one_full_step())?.model
+        let predicted = table.predicted(model, .None)?
+        assert model.ensemble.start == 0.0
+        assert near(predicted.predictions[0], 1.0 / (1.0 + std.f64.exp(2.0)))
+        assert near(predicted.predictions[3], 1.0 / (1.0 + std.f64.exp(-2.0)))
+        assert near(predicted.loss ?? 0.0, std.f64.log1p(std.f64.exp(-2.0)))
+    }
+}
+
+test "a binary fit lowers the log loss and reports the same loss when it predicts" {
+    provide { std.tasks.PoolTasks } {
+        let table = Table.parse_csv(PASSED)?
+        let model = table.fit("passed", Fit.Options { trees: 10, min_rows: 1, held_out: .None })?.model
+        let rounds = model.fitted.rounds
+        assert rounds[10].loss < rounds[0].loss
+        assert near(table.predicted(model, .None)?.loss ?? 0.0, rounds[10].loss)
+        assert table.predicted(model, .None)?.predictions.all({ p => p > 0.0 && p < 1.0 })
+    }
+}
+
+test "a text outcome estimates the probability of its yes" {
+    provide { std.tasks.PoolTasks } {
+        let model = Table.parse_csv(PASSED)?.fit("passed", one_full_step())?.model
+        assert model.family == .Binary
+        assert model.probability_of is .Some("yes")
+    }
+}
+
+test "with no word for yes, the rarer value is the one estimated" {
+    provide { std.tasks.PoolTasks } {
+        let model = Table.parse_csv("x,colour\n1,red\n2,red\n3,red\n4,blue\n")?.fit("colour", one_full_step())?.model
+        assert model.probability_of is .Some("blue")
+    }
+}
+
+test "the value to estimate can be chosen, which turns the probabilities over" {
+    provide { std.tasks.PoolTasks } {
+        let table = Table.parse_csv(PASSED)?
+        let of_yes = table.predicted(table.fit("passed", one_full_step())?.model, .None)?
+        let of_no = table.predicted(table.fit("passed", Fit.Options { trees: 1, step_size: 1.0, max_leaves: 2, min_rows: 1, held_out: .None, probability_of: .Some("no") })?.model, .None)?
+        for row in 0..table.rows { assert near(of_yes.predictions[row] + of_no.predictions[row], 1.0) }
+    }
+}
+
+test "a binary model reads back from its file text" {
+    provide { std.tasks.PoolTasks } {
+        let model = Table.parse_csv(PASSED)?.fit("passed", one_full_step())?.model
+        let read = Model.parse_json(model.to_json())?
+        assert read.family == .Binary
+        assert read.probability_of is .Some("yes")
+    }
+}
+
+test "outcomes that fit no family are refused" {
+    provide { std.tasks.PoolTasks } {
+        assert (try Table.parse_csv("x,y\n1,a\n2,b\n3,c\n")?.fit("y", one_full_step())) is .Err(Error { .. })
+        assert (try Table.parse_csv(PASSED)?.fit("passed", Fit.Options { family: .Some(.Normal), held_out: .None })) is .Err(Error { .. })
+        assert (try Table.parse_csv("x,y\n1,0\n2,1\n3,2\n")?.fit("y", Fit.Options { family: .Some(.Binary), held_out: .None })) is .Err(Error { .. })
+        assert (try Table.parse_csv("x,y\n1,1\n2,1\n3,1\n")?.fit("y", Fit.Options { family: .Some(.Binary), held_out: .None })) is .Err(Error { .. })
+        assert (try Table.parse_csv(PASSED)?.fit("passed", Fit.Options { probability_of: .Some("maybe"), held_out: .None })) is .Err(Error { .. })
+        assert (try Table.parse_csv(WET)?.fit("wet", Fit.Options { probability_of: .Some("1"), held_out: .None })) is .Err(Error { .. })
+    }
+}
+
+test "a family is known by its plain name" {
+    assert Family.named("binary")? == .Binary
+    assert Family.named("Normal")? == .Normal
+    assert (try Family.named("bernoulli")) is .Err(Error { .. })
+}

@@ -1,8 +1,8 @@
 namespace silvi
 
-pub const MODEL_FORMAT: u64 = 2
+pub const MODEL_FORMAT: u64 = 3
 
-@derive(std.Json) pub enum Model.Holds {
+@derive(std.Json) @std.Json(rename_all: "snake_case") pub enum Model.Holds {
     Numbers
     Text { levels: Vec<str> }
 }
@@ -26,6 +26,8 @@ pub const MODEL_FORMAT: u64 = 2
 @derive(std.Json) pub struct Model {
     pub format: u64
     pub outcome: str
+    pub family: Family
+    pub probability_of: Option<str>
     pub options: Fit.Options
     pub features: Vec<Model.Feature>
     pub ensemble: Ensemble
@@ -51,7 +53,7 @@ pub fn Model.text_columns(model: Model) -> Vec<str> {
 }
 
 pub fn Model.to_json(model: Model) -> str {
-    std.json.encode(model)
+    std.json.encode_pretty(model)
 }
 
 pub fn Model.parse_json(text: [u8]) -> Model fails { Error } {
@@ -81,11 +83,11 @@ priv fn Model.can_ask(model: Model, node: Tree.Node) -> bool {
     let .Split { column, question, .. } = node else { return true }
     let .Some(feature) = model.feature(column) else { return false }
     match (model.features[feature].holds, question) {
-        (.Numbers, .Below(_)) => true,
-        (.Text { .. }, .OneOf(_)) => true,
+        (.Numbers, .Below { .. }) => true,
+        (.Text { .. }, .OneOf { .. }) => true,
         (_, .Present) => true,
-        (.Numbers, .OneOf(_)) => false,
-        (.Text { .. }, .Below(_)) => false,
+        (.Numbers, .OneOf { .. }) => false,
+        (.Text { .. }, .Below { .. }) => false,
     }
 }
 
@@ -102,7 +104,7 @@ pub fn Model.is_finite(model: Model) -> bool {
         for node in tree.nodes {
             let finite = match node {
                 .Leaf { value, .. } => std.f64.is_finite(value),
-                .Split { question: .Below(cut), loss_removed, .. } => std.f64.is_finite(cut) && std.f64.is_finite(loss_removed),
+                .Split { question: .Below { cut }, loss_removed, .. } => std.f64.is_finite(cut) && std.f64.is_finite(loss_removed),
                 .Split { loss_removed, .. } => std.f64.is_finite(loss_removed),
             }
             if !finite { return false }

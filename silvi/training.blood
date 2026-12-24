@@ -22,36 +22,41 @@ pub struct Skipped {
 
 pub struct Training {
     pub outcome: str
+    pub family: Family
+    pub probability_of: Option<str>
     pub without_outcome: u64
     pub fit_rows: Vec<u32>
     pub held_out_rows: Vec<u32>
     pub start: f64
     pub residuals: Vec<f64>
+    pub reweighted: Option<Reweighted>
     pub features: Vec<Feature>
     pub skipped: Vec<Skipped>
 }
 
-pub fn Table.training(table: Table, outcome: str, held_out: Option<HeldOut>) -> Training needs { std.tasks.Tasks } fails { Error } {
-    let .Numbers(every_outcome) = table.column(outcome)?.values else {
-        fail Error {
-            message: "The outcome column \"$outcome\" holds text.",
-            advice: "For now silvi can only predict a number. Estimating probabilities comes later.",
-        }
-    }
+pub struct Reweighted {
+    pub outcomes: Vec<f64>
+    pub scores: Vec<f64>
+    pub weights: Vec<f64>
+}
+
+pub fn Table.training(table: Table, outcome: str, asked: Family.Choice, held_out: Option<HeldOut>) -> Training needs { std.tasks.Tasks } fails { Error } {
+    let read = table.column(outcome)?.outcomes(asked)?
+    let family = read.family
     if table.rows > std.u32.MAX.to_u64() {
         fail Error {
             message: "This file has ${table.rows} rows, and silvi can fit at most ${std.u32.MAX}.",
             advice: "Fit on a sample of the rows.",
         }
     }
-    let with_outcome = [row.to_u32() for row in 0..table.rows if !std.f64.is_nan(every_outcome[row])]
+    let with_outcome = [row.to_u32() for row in 0..table.rows if !std.f64.is_nan(read.values[row])]
     if with_outcome.is_empty() {
         fail Error {
             message: "No row has a value for the outcome, \"$outcome\".",
             advice: "Choose an outcome column that has values.",
         }
     }
-    let outcomes = [every_outcome[row.to_u64()] for row in with_outcome]
+    let outcomes = [read.values[row.to_u64()] for row in with_outcome]
     let is_held_out: Vec<bool> = if held_out is .Some(HeldOut { share, seed }) {
         let rng = std.rand.seeded(seed)
         [rng.unit() < share for _ in outcomes]
@@ -66,8 +71,23 @@ pub fn Table.training(table: Table, outcome: str, held_out: Option<HeldOut>) -> 
             advice: "Hold out a smaller share, or use a file with more rows.",
         }
     }
-    let start = fit_rows.fold(0.0) { sum, row => sum + outcomes[row.to_u64()] } / fit_rows.len().to_f64()
-    let residuals = [y - start for y in outcomes]
+    let mean = fit_rows.fold(0.0) { sum, row => sum + outcomes[row.to_u64()] } / fit_rows.len().to_f64()
+    if family == .Binary && !(mean > 0.0 && mean < 1.0) {
+        fail Error {
+            message: "Every row to learn from has the same outcome, so there is no probability to estimate.",
+            advice: "A yes or no outcome needs some rows of each kind. Use more rows, or hold out a smaller share.",
+        }
+    }
+    let start = family.score(mean)
+    let residuals = [y - mean for y in outcomes]
+    let reweighted: Option<Reweighted> = match family {
+        .Normal => .None,
+        .Binary => .Some(Reweighted {
+            scores: Vec.filled(outcomes.len(), start),
+            weights: Vec.filled(outcomes.len(), mean * (1.0 - mean)),
+            outcomes,
+        }),
+    }
 
     let features: Vec<Feature> = []
     let skipped: Vec<Skipped> = []
@@ -80,9 +100,10 @@ pub fn Table.training(table: Table, outcome: str, held_out: Option<HeldOut>) -> 
         }
     }
     Training {
-        outcome: outcome.clone(), without_outcome: table.rows - with_outcome.len(),
+        outcome: outcome.clone(), family, probability_of: read.probability_of,
+        without_outcome: table.rows - with_outcome.len(),
         fit_rows, held_out_rows, start,
-        residuals, features, skipped,
+        residuals, reweighted, features, skipped,
     }
 }
 
@@ -94,17 +115,48 @@ priv fn Column.feature(usable: Column, fit_rows: [u32]) -> Result<Feature, Skipp
 }
 
 pub fn Training.loss(training: Training) -> f64 {
-    mean_squared(training.residuals, training.fit_rows)
+    training.mean_loss(training.fit_rows)
 }
 
 pub fn Training.held_out_loss(training: Training) -> Option<f64> {
-    if training.held_out_rows.is_empty() { .None } else { .Some(mean_squared(training.residuals, training.held_out_rows)) }
+    if training.held_out_rows.is_empty() { .None } else { .Some(training.mean_loss(training.held_out_rows)) }
 }
 
-priv fn mean_squared(residuals: [f64], rows: [u32]) -> f64 requires rows.len() >= 1 {
+priv fn Training.mean_loss(training: Training, rows: [u32]) -> f64 requires rows.len() >= 1 {
     let sum = 0.0
-    for row in rows { sum += residuals[row.to_u64()] * residuals[row.to_u64()] }
+    if training.reweighted is .Some(Reweighted { outcomes, scores, .. }) {
+        for row in rows { sum += training.family.loss(outcomes[row.to_u64()], scores[row.to_u64()]) }
+    } else {
+        for row in rows { sum += training.residuals[row.to_u64()] * training.residuals[row.to_u64()] }
+    }
     sum / rows.len().to_f64()
+}
+
+pub fn Training.learn(mut training: Training, grown: Grown) {
+    for leaf in grown.leaves {
+        training.move_rows(grown.fit_rows[leaf.fit.from..leaf.fit.to], leaf.value)
+        training.move_rows(grown.held_out_rows[leaf.held_out.from..leaf.held_out.to], leaf.value)
+    }
+}
+
+priv fn Training.move_rows(mut training: Training, rows: [u32], by: f64) {
+    let .Some(reweighted) = std.mem.take(mut training.reweighted) else {
+        for row in rows { training.residuals[row.to_u64()] -= by }
+        return
+    }
+    for row in rows {
+        let at = row.to_u64()
+        reweighted.scores[at] += by
+        let mean = training.family.mean(reweighted.scores[at])
+        training.residuals[at] = reweighted.outcomes[at] - mean
+        reweighted.weights[at] = mean * (1.0 - mean)
+    }
+    training.reweighted = .Some(reweighted)
+}
+
+pub fn Training.total(training: Training, rows: [u32]) -> Sums {
+    let leaf_residuals = gathered(training.residuals, rows)
+    if training.reweighted is .Some(Reweighted { weights, .. }) { weighted_total(leaf_residuals, gathered(weights, rows)) } else { total(leaf_residuals) }
 }
 
 pub fn validate_min_rows(min_rows: u64) fails { Error } {

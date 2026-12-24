@@ -89,16 +89,18 @@ test "a text column that reads as numbers in a smaller file is still matched by 
 test "a model whose tree leads back up is refused" {
     provide { std.tasks.PoolTasks } {
         let json = towns_model(2)?.model.to_json()
-        assert (try Model.parse_json(json.replace("\"yes\":1", "\"yes\":0"))) is .Err(Error { .. })
-        assert (try Model.parse_json(json.replace("\"yes\":1", "\"yes\":999"))) is .Err(Error { .. })
+        assert json.contains("\"yes\": 1")
+        assert (try Model.parse_json(json.replace("\"yes\": 1", "\"yes\": 0"))) is .Err(Error { .. })
+        assert (try Model.parse_json(json.replace("\"yes\": 1", "\"yes\": 999"))) is .Err(Error { .. })
     }
 }
 
 test "a model that asks a text question of a numbers column is refused" {
     provide { std.tasks.PoolTasks } {
         let json = towns_model(6)?.model.to_json()
-        assert json.contains("\"column\":\"size\",\"question\":{\"Below\"")
-        let damaged = json.replace("{\"name\":\"size\",\"holds\":\"Numbers\"}", "{\"name\":\"size\",\"holds\":{\"Text\":{\"levels\":[]}}}")
+        assert json.contains("\"column\": \"size\"") && json.contains("\"below\"")
+        let damaged = json.replace("\"holds\": \"numbers\"", "\"holds\": {\"text\": {\"levels\": []}}")
+        assert damaged != json
         assert (try Model.parse_json(damaged)) is .Err(Error { .. })
     }
 }
@@ -106,7 +108,8 @@ test "a model that asks a text question of a numbers column is refused" {
 test "a model with no format is refused" {
     provide { std.tasks.PoolTasks } {
         let json = towns_model(1)?.model.to_json()
-        assert (try Model.parse_json(json.replace("\"format\":$MODEL_FORMAT,", ""))) is .Err(Error { .. })
+        assert json.contains("\"format\": $MODEL_FORMAT,")
+        assert (try Model.parse_json(json.replace("\"format\": $MODEL_FORMAT,", ""))) is .Err(Error { .. })
     }
 }
 

@@ -11,24 +11,25 @@ priv fn fit(file: str, outcome: str, options: silvi.Fit.Options, save_to: str) -
     let kept = fitted.model.ensemble.trees.len()
     let has_held_out = record.held_out_rows > 0
 
-    let out = "Fitting ${fitted.model.outcome} from $file\n"
+    let family = fitted.model.family
+    let out = if family == .Binary { "Estimating ${subject(fitted.model.outcome, family, fitted.model.probability_of)}, from $file\n" } else { "Fitting ${fitted.model.outcome} from $file\n" }
     out.push("${rows(record.fit_rows)} to learn from")
     if has_held_out { out.push(", ${rows(record.held_out_rows)} held out to check on") }
     if fitted.without_outcome > 0 { out.push(", ${rows(fitted.without_outcome)} left out for having no outcome") }
     out.push("\n\n")
-    out.push("  trees          RMSE")
+    out.push("  trees  ${right(loss_short(family), 12)}")
     if has_held_out { out.push("  on held-out rows") }
     out.push("\n  ─────  ────────────")
     if has_held_out { out.push("  ────────────────") }
     out.push("\n")
-    let first = std.f64.sqrt(record.rounds[0].held_out_loss ?? record.rounds[0].loss)
+    let first = shown_loss(family, record.rounds[0].held_out_loss ?? record.rounds[0].loss)
     for round in record.rounds {
         if !ROUNDS_SHOWN.any({ shown => shown == round.trees }) && round.trees != grown && round.trees != kept { continue }
-        out.push("  ${right(count(round.trees), 5)}  ${right(number(std.f64.sqrt(round.loss)), 12)}")
+        out.push("  ${right(count(round.trees), 5)}  ${right(number(shown_loss(family, round.loss)), 12)}")
         if round.held_out_loss is .Some(loss) {
-            let rmse = std.f64.sqrt(loss)
-            let bar = if first > 0.0 { std.f64.round(std.num.min(rmse / first, 1.0) * 30.0).to_u64() } else { 0 }
-            out.push("  ${right(number(rmse), 16)}  ${std.text.repeat("█", bar)}")
+            let shown = shown_loss(family, loss)
+            let bar = if first > 0.0 { std.f64.round(std.num.min(shown / first, 1.0) * 30.0).to_u64() } else { 0 }
+            out.push("  ${right(number(shown), 16)}  ${std.text.repeat("█", bar)}")
         }
         out.push("\n")
     }
@@ -38,20 +39,20 @@ priv fn fit(file: str, outcome: str, options: silvi.Fit.Options, save_to: str) -
     }
     out.push("${trees(grown)} of up to ${count(options.max_leaves)} leaves, step size ${number(options.step_size)}, fitted in $took.\n")
     if grown == 0 {
-        out.push("No question about any column removes any loss, so the model is just the average outcome.\n")
+        out.push("No question about any column removes any loss, so the model predicts the same for every row.\n")
     } else if fitted.ended == .NoLossToRemove {
         out.push("silvi stopped early: after ${trees(grown)} no question removed any more loss.\n")
     } else if fitted.ended == .HeldOutStalled {
         out.push("silvi stopped early: the error on held-out rows had not improved for ${trees(grown - kept)} in a row.\n")
     }
     if kept == 0 && grown > 0 {
-        out.push("No tree lowered the error on held-out rows, so the model keeps none and is just the average outcome.\n")
+        out.push("No tree lowered the error on held-out rows, so the model keeps none and predicts the same for every row.\n")
     } else if kept < grown {
         out.push("The held-out error was lowest at ${trees(kept)}, so the model keeps the first ${count(kept)}. Later trees fitted the rows they learned from better, but not new rows.\n")
     } else if has_held_out && record.best_round().trees < grown {
         out.push("The held-out error was lowest at ${count(record.best_round().trees)} trees. After that, more trees fitted the rows they learned from better, but not new rows.\n")
     }
-    out.push("RMSE is the root mean squared error: the size of a typical error, in the outcome's own units.\n")
+    out.push("${loss_meaning(family)}\n")
     out.push(if fitted.replaced_model { "The model is saved in $save_to, replacing the one that was there." } else { "The model is saved in $save_to." })
     out.push(" Use it with: silvi predict FILE --model $save_to\n")
     out

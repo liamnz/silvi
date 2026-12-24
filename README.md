@@ -4,7 +4,7 @@ A fast, transparent gradient boosted tree library and CLI, written from scratch 
 
 ## Status
 
-Just starting. Blood is an early pre-alpha, and so is silvi. So far silvi can read a CSV file, sort a column into buckets, find the best first split, grow one tree, fit a model of many trees, save it and predict with it, showing its work at each step.
+Just starting. Blood is an early pre-alpha, and so is silvi. So far silvi can read a CSV file, sort a column into buckets, find the best first split, grow one tree, fit a model of many trees for an outcome that is a number or a yes or no, save it and predict with it, showing its work at each step.
 
 ## Set up
 
@@ -36,6 +36,7 @@ bin/silvi split data/california_housing.csv --outcome median_house_value # the b
 bin/silvi tree data/california_housing.csv --outcome median_house_value --leaves 6   # one whole tree
 bin/silvi fit data/california_housing.csv --outcome median_house_value    # fit a model and watch the loss fall
 bin/silvi predict data/california_housing.csv        # predict with the model that fit saved in model.silvi
+bin/silvi fit data/california_pricey.csv --outcome pricey                # a yes or no outcome: estimate its probability
 bin/silvi bench                                      # how fast the kernel is on this machine
 ```
 
@@ -45,7 +46,7 @@ To compare the kernel with the same steps hand-written in C:
 clang -O3 -march=native bench/kernel_reference.c -o bin/kernel_reference && bin/kernel_reference
 ```
 
-`data/california_housing.csv` is the California housing data from the 1990 census: 20,640 districts, with the median house value as the outcome.
+`data/california_housing.csv` is the California housing data from the 1990 census: 20,640 districts, with the median house value as the outcome. `data/california_pricey.csv` is the same districts with the value replaced by `pricey`: yes when it is above $300,000.
 
 The CLI help is the manual. If something isn't clear from `--help`, that's a bug in the help.
 

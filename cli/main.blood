@@ -23,8 +23,12 @@ pub enum Command {
     Split {
         @cli.Command(positional: true, help: "A CSV file whose first row names the columns", value_name: "FILE")
         file: str,
-        @cli.Command(help: "The column to predict. It must hold numbers", value_name: "COLUMN")
+        @cli.Command(help: "The column to predict: a number, or a yes or no outcome", value_name: "COLUMN")
         outcome: str,
+        @cli.Command(help: "The family of the outcome: normal for a number, binary for yes or no. Left out, silvi chooses from the column", value_name: "FAMILY")
+        family: Option<str>,
+        @cli.Command(help: "For a yes or no outcome held as text, the value to estimate the probability of", value_name: "VALUE")
+        probability_of: Option<str>,
         @cli.Command(help: "The fewest rows a split may leave on either side", default: "20", value_name: "N")
         min_rows: u64,
     },
@@ -32,8 +36,12 @@ pub enum Command {
     Tree {
         @cli.Command(positional: true, help: "A CSV file whose first row names the columns", value_name: "FILE")
         file: str,
-        @cli.Command(help: "The column to predict. It must hold numbers", value_name: "COLUMN")
+        @cli.Command(help: "The column to predict: a number, or a yes or no outcome", value_name: "COLUMN")
         outcome: str,
+        @cli.Command(help: "The family of the outcome: normal for a number, binary for yes or no. Left out, silvi chooses from the column", value_name: "FAMILY")
+        family: Option<str>,
+        @cli.Command(help: "For a yes or no outcome held as text, the value to estimate the probability of", value_name: "VALUE")
+        probability_of: Option<str>,
         @cli.Command(help: "The most leaves the tree may have", default: "31", value_name: "N")
         leaves: u64,
         @cli.Command(help: "The fewest rows a split may leave on either side", default: "20", value_name: "N")
@@ -43,8 +51,12 @@ pub enum Command {
     Fit {
         @cli.Command(positional: true, help: "A CSV file whose first row names the columns", value_name: "FILE")
         file: str,
-        @cli.Command(help: "The column to predict. It must hold numbers", value_name: "COLUMN")
+        @cli.Command(help: "The column to predict: a number, or a yes or no outcome", value_name: "COLUMN")
         outcome: str,
+        @cli.Command(help: "The family of the outcome: normal for a number, binary for yes or no. Left out, silvi chooses from the column", value_name: "FAMILY")
+        family: Option<str>,
+        @cli.Command(help: "For a yes or no outcome held as text, the value to estimate the probability of", value_name: "VALUE")
+        probability_of: Option<str>,
         @cli.Command(help: "How many trees to grow", default: "100", value_name: "N")
         trees: u64,
         @cli.Command(help: "How far each tree moves the predictions, above 0 and at most 1", default: "0.1", value_name: "SIZE")
@@ -108,11 +120,12 @@ pub fn run(command: Command) -> str needs { std.sys.Fs, std.sys.Clock, std.tasks
     match command {
         .Columns { file } => columns(file)?,
         .Bins { file, column, buckets, all } => bins(file, column, buckets, all)?,
-        .Split { file, outcome, min_rows } => split(file, outcome, min_rows)?,
-        .Tree { file, outcome, leaves, min_rows } => tree(file, outcome, leaves, min_rows)?,
-        .Fit { file, outcome, trees, step_size, leaves, min_rows, held_out, seed, patience, save } => fit(file, outcome, silvi.Fit.Options {
+        .Split { file, outcome, family, probability_of, min_rows } => split(file, outcome, silvi.Family.Choice.asked(family, probability_of)?, min_rows)?,
+        .Tree { file, outcome, family, probability_of, leaves, min_rows } => tree(file, outcome, silvi.Family.Choice.asked(family, probability_of)?, leaves, min_rows)?,
+        .Fit { file, outcome, family, probability_of, trees, step_size, leaves, min_rows, held_out, seed, patience, save } => fit(file, outcome, silvi.Fit.Options {
             trees, step_size, max_leaves: leaves, min_rows, held_out: if held_out == 0.0 { .None } else { .Some(silvi.HeldOut { share: held_out, seed }) },
             patience: if patience == 0 { .None } else { .Some(patience) },
+            family: if family is .Some(name) { .Some(silvi.Family.named(name)?) } else { .None }, probability_of: probability_of.clone(),
         }, save)?,
         .Predict { file, model, trees, save } => predict(file, model, trees, save)?,
         .Bench { rows, features, repeats } => bench(rows, features, repeats)?,

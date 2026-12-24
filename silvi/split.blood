@@ -4,6 +4,8 @@ pub struct SplitLook {
     pub outcome: str
     pub rows: u64
     pub without_outcome: u64
+    pub family: Family
+    pub probability_of: Option<str>
     pub start: f64
     pub loss: f64
     pub candidates: Vec<SplitLook.Candidate>
@@ -25,25 +27,25 @@ pub struct SplitLook.Candidate {
     pub prediction: f64
 }
 
-pub fn split(path: str, outcome: str, min_rows: u64) -> SplitLook needs { std.sys.Fs, std.tasks.Tasks } fails { Error } {
-    read(path)?.split_look(outcome, min_rows)?
+pub fn split(path: str, outcome: str, asked: Family.Choice, min_rows: u64) -> SplitLook needs { std.sys.Fs, std.tasks.Tasks } fails { Error } {
+    read(path)?.split_look(outcome, asked, min_rows)?
 }
 
-pub fn Table.split_look(table: Table, outcome: str, min_rows: u64) -> SplitLook needs { std.tasks.Tasks } fails { Error } {
+pub fn Table.split_look(table: Table, outcome: str, asked: Family.Choice, min_rows: u64) -> SplitLook needs { std.tasks.Tasks } fails { Error } {
     validate_min_rows(min_rows)?
-    let training = table.training(outcome, .None)?
+    let training = table.training(outcome, asked, .None)?
     let loss = training.loss()
     let candidates: Vec<SplitLook.Candidate> = []
     let without_cut: Vec<Skipped> = []
-    let leaf_residuals = gathered(training.residuals, training.fit_rows)
+    let histograms = training.histograms(training.fit_rows)
     for feature in 0..training.features.len() {
         let column = training.features[feature].name.clone()
-        if move training.choice(feature, training.features[feature].histogram(training.fit_rows, leaf_residuals), min_rows) is .Some(choice) {
+        if move training.choice(feature, histograms[feature], min_rows) is .Some(choice) {
             candidates.push(SplitLook.Candidate {
                 column,
                 question: choice.question,
-                yes: SplitLook.Side { rows: choice.yes.rows, prediction: training.start + choice.yes.mean_residual() },
-                no: SplitLook.Side { rows: choice.no.rows, prediction: training.start + choice.no.mean_residual() },
+                yes: SplitLook.Side { rows: choice.yes.rows, prediction: training.family.mean(training.start + choice.yes.mean_residual()) },
+                no: SplitLook.Side { rows: choice.no.rows, prediction: training.family.mean(training.start + choice.no.mean_residual()) },
                 missing_rows: choice.missing_rows,
                 missing_go: choice.missing_go,
                 loss: std.num.max(loss - choice.loss_removed, 0.0),
@@ -57,6 +59,7 @@ pub fn Table.split_look(table: Table, outcome: str, min_rows: u64) -> SplitLook 
     skipped.append_move(move without_cut)
     SplitLook {
         outcome: training.outcome, rows: training.fit_rows.len(), without_outcome: training.without_outcome,
-        start: training.start, loss, candidates, skipped,
+        family: training.family, probability_of: training.probability_of,
+        start: training.family.mean(training.start), loss, candidates, skipped,
     }
 }
