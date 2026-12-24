@@ -118,6 +118,8 @@ pub fn divide_in_place(mut rows: [u32], codes: [u8], bucket_goes_yes: [bool], mu
     yes_count
 }
 
+pub const MIN_WEIGHT: f64 = 0.001
+
 @derive(Copy, Eq) pub enum Half { First, Second }
 
 pub struct Cut {
@@ -142,6 +144,7 @@ pub fn best_cut(histogram: [Sums], order: [u64], min_rows: u64) -> Option<Cut>
             let first = if half == .First { below.plus(missing) } else { below }
             let second = total.minus(first)
             if first.rows < min_rows || second.rows < min_rows { continue }
+            if first.weight < MIN_WEIGHT || second.weight < MIN_WEIGHT { continue }
             let loss_removed = first.loss_removed() + second.loss_removed() - total.loss_removed()
             if loss_removed > (if best is .Some(cut) { cut.loss_removed } else { 0.0 }) {
                 best = .Some(Cut { first_buckets, missing: half, first, second, loss_removed })

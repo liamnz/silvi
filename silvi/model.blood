@@ -28,6 +28,7 @@ pub const MODEL_FORMAT: u64 = 3
     pub outcome: str
     pub family: Family
     pub probability_of: Option<str>
+    pub otherwise: Option<str>
     pub options: Fit.Options
     pub features: Vec<Model.Feature>
     pub ensemble: Ensemble
@@ -117,7 +118,7 @@ pub fn Model.write(model: Model, path: str) needs { std.sys.Fs } fails { Error }
     if !model.is_finite() {
         fail Error {
             message: "The model holds a number too large to write down, so it wasn't saved.",
-            advice: "This happens when the outcome has values near the largest number a computer can hold. Rescale the outcome and fit again.",
+            advice: "This happens when the outcome has values near the largest number a computer can hold, or when the step size is too large for a yes or no outcome. Rescale the outcome or use a smaller step size, and fit again.",
         }
     }
     write_text(path, model.to_json())?

@@ -53,10 +53,13 @@ pub fn Table.predicted(table: Table, model: Model, trees: Option<u64>) -> Predic
 
 priv fn Model.outcomes_in(model: Model, table: Table) -> Option<Vec<f64>> {
     let column = table.columns.find({ column => column.name == model.outcome })?
-    match (column.values, model.probability_of) {
-        (.Numbers(actual), .None) if model.family == .Binary => .Some([if x == 0.0 || x == 1.0 { x } else { std.f64.NAN } for x in actual]),
-        (.Numbers(actual), .None) => .Some(actual.clone()),
-        (.Text { codes, levels }, .Some(yes)) => .Some([if code is .Some(level) { if levels[level.to_u64()] == yes { 1.0 } else { 0.0 } } else { std.f64.NAN } for code in codes]),
+    match (column.values, model.probability_of, model.otherwise) {
+        (.Numbers(actual), .None, .None) if model.family == .Binary => .Some([if x == 0.0 || x == 1.0 { x } else { std.f64.NAN } for x in actual]),
+        (.Numbers(actual), .None, .None) => .Some(actual.clone()),
+        (.Text { codes, levels }, .Some(yes), .Some(no)) => {
+            let of_level = [if level == yes { 1.0 } else if level == no { 0.0 } else { std.f64.NAN } for level in levels]
+            .Some([if code is .Some(level) { of_level[level.to_u64()] } else { std.f64.NAN } for code in codes])
+        }
         _ => .None,
     }
 }

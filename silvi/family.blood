@@ -1,11 +1,8 @@
 namespace silvi
 
-@derive(Copy, Eq, std.Json) pub enum Family {
-    @std.Json(rename: "normal") Normal
-    @std.Json(rename: "binary") Binary
-}
+@derive(Copy, Eq, std.Json) @std.Json(rename_all: "snake_case") pub enum Family { Normal, Binary }
 
-pub fn Family.named(name: str) -> Family fails { Error } {
+pub fn Family.parse(name: str) -> Family fails { Error } {
     match std.text.lower(name) {
         "normal" => .Normal,
         "binary" => .Binary,
@@ -70,74 +67,103 @@ pub struct Family.Choice {
 pub struct Outcomes {
     pub family: Family
     pub probability_of: Option<str>
+    pub otherwise: Option<str>
     pub values: Vec<f64>
 }
 
-const AFFIRMATIVE: [str; 6] = ["yes", "true", "y", "t", "positive", "success"]
+priv const AFFIRMATIVE: [str; 6] = ["yes", "true", "y", "t", "positive", "success"]
 
 pub fn Column.outcomes(column: Column, asked: Family.Choice) -> Outcomes fails { Error } {
     match column.values {
-        .Numbers(numbers) => {
-            let family = asked.family ?? (if is_zero_or_one(numbers) { Family.Binary } else { Family.Normal })
-            if asked.probability_of is .Some(level) {
-                fail Error {
-                    message: "The outcome column \"${column.name}\" holds numbers, so there is no value \"$level\" to estimate the probability of.",
-                    advice: "For an outcome of 0s and 1s silvi estimates the probability of 1. Leave --probability-of out.",
-                }
-            }
-            if family == .Binary && numbers.any({ x => !std.f64.is_nan(x) && x != 0.0 && x != 1.0 }) {
-                fail Error {
-                    message: "The binary family needs a yes or no outcome, but \"${column.name}\" holds numbers other than 0 and 1.",
-                    advice: "Use --family normal to predict the number itself, or choose an outcome column of 0s and 1s.",
-                }
-            }
-            Outcomes { family, probability_of: .None, values: numbers.clone() }
-        }
-        .Text { codes, levels } => {
-            if asked.family is .Some(.Normal) {
-                fail Error {
-                    message: "The outcome column \"${column.name}\" holds text, and the normal family predicts a number.",
-                    advice: "Leave --family out, and silvi estimates a probability when the outcome has two values.",
-                }
-            }
-            let counts = Vec.filled(levels.len(), 0u64)
-            for code in codes {
-                if code is .Some(level) { counts[level.to_u64()] += 1 }
-            }
-            let seen = [level for level in 0..levels.len() if counts[level] > 0]
-            if seen.len() != 2 {
-                fail Error {
-                    message: "The outcome column \"${column.name}\" holds text with ${seen.len()} distinct values, and silvi can estimate the probability of a yes or no outcome only.",
-                    advice: "Choose an outcome with exactly two values, or one that holds numbers. Outcomes with several values come later.",
-                }
-            }
-            let yes = match asked.probability_of {
-                .Some(wanted) => seen.find({ level => levels[level] == wanted }) ?? {
-                    fail Error {
-                        message: "The outcome column \"${column.name}\" has no value \"$wanted\".",
-                        advice: "Its values are \"${levels[seen[0]]}\" and \"${levels[seen[1]]}\". Give one of them to --probability-of.",
-                    }
-                },
-                .None => seen.find({ level => AFFIRMATIVE.any({ word => word == std.text.lower(levels[level]) }) })
-                    ?? (if counts[seen[0]] < counts[seen[1]] { seen[0] } else { seen[1] }),
-            }
-            Outcomes {
-                family: .Binary, probability_of: .Some(levels[yes].clone()),
-                values: [if code is .Some(level) { if level.to_u64() == yes { 1.0 } else { 0.0 } } else { std.f64.NAN } for code in codes],
-            }
-        }
+        .Numbers(numbers) => number_outcomes(column.name, numbers, asked)?,
+        .Text { codes, levels } => text_outcomes(column.name, codes, levels, asked)?,
     }
 }
 
-priv fn is_zero_or_one(numbers: [f64]) -> bool {
+priv fn number_outcomes(name: str, numbers: [f64], asked: Family.Choice) -> Outcomes fails { Error } {
+    if asked.probability_of is .Some(_) {
+        fail Error {
+            message: "The outcome column \"$name\" holds numbers, and --probability-of chooses between two text values.",
+            advice: "For an outcome of 0s and 1s silvi estimates the probability of 1. Leave --probability-of out.",
+        }
+    }
+    let zeros_and_ones = holds_zeros_and_ones(numbers)
+    let family = asked.family ?? (if zeros_and_ones is .Some(true) { Family.Binary } else { Family.Normal })
+    if family == .Binary && zeros_and_ones is .None {
+        fail Error {
+            message: "The binary family needs a yes or no outcome, but \"$name\" holds numbers other than 0 and 1.",
+            advice: "Use --family normal to predict the number itself, or choose an outcome column of 0s and 1s.",
+        }
+    }
+    Outcomes { family, probability_of: .None, otherwise: .None, values: [x for x in numbers] }
+}
+
+priv fn holds_zeros_and_ones(numbers: [f64]) -> Option<bool> {
     let zeros: u64 = 0
     let ones: u64 = 0
     for x in numbers {
-        if x == 0.0 { zeros += 1 } else if x == 1.0 { ones += 1 } else if !std.f64.is_nan(x) { return false }
+        if x == 0.0 {
+            zeros += 1
+        } else if x == 1.0 {
+            ones += 1
+        } else if !std.f64.is_nan(x) {
+            return .None
+        }
     }
-    zeros > 0 && ones > 0
+    .Some(zeros > 0 && ones > 0)
 }
 
-pub fn Family.Choice.asked(family: Option<str>, probability_of: Option<str>) -> Family.Choice fails { Error } {
-    Family.Choice { family: if family is .Some(name) { .Some(Family.named(name)?) } else { .None }, probability_of: probability_of.clone() }
+priv fn text_outcomes(name: str, codes: [Option<u32>], levels: [str], asked: Family.Choice) -> Outcomes fails { Error } {
+    if asked.family is .Some(.Normal) {
+        fail Error {
+            message: "The outcome column \"$name\" holds text, and the normal family predicts a number.",
+            advice: "Leave --family out, and silvi estimates a probability when the outcome has two values.",
+        }
+    }
+    let counts = Vec.filled(levels.len(), 0u64)
+    for code in codes {
+        if code is .Some(level) { counts[level.to_u64()] += 1 }
+    }
+    let seen = [level for level in 0..levels.len() if counts[level] > 0]
+    if seen.len() == 1 {
+        fail Error {
+            message: "Every row of the outcome column \"$name\" holds \"${levels[seen[0]]}\", so there is no probability to estimate.",
+            advice: "A yes or no outcome needs some rows of each kind.",
+        }
+    }
+    if seen.len() != 2 {
+        fail Error {
+            message: "The outcome column \"$name\" holds text with ${seen.len()} distinct values, and silvi can estimate the probability of a yes or no outcome only.",
+            advice: "Choose an outcome with exactly two values, or one that holds numbers. Outcomes with several values come later.",
+        }
+    }
+    let yes = match asked.probability_of {
+        .Some(wanted) => seen.find({ level => levels[level] == wanted }) ?? {
+            fail Error {
+                message: "The outcome column \"$name\" has no value \"$wanted\".",
+                advice: "Its values are \"${levels[seen[0]]}\" and \"${levels[seen[1]]}\". Give one of them to --probability-of.",
+            }
+        },
+        .None => seen.find({ level => AFFIRMATIVE.any({ word => word == std.text.lower(levels[level]) }) })
+            ?? rarer(seen[0], seen[1], counts, levels),
+    }
+    let no = if yes == seen[0] { seen[1] } else { seen[0] }
+    Outcomes {
+        family: .Binary, probability_of: .Some(levels[yes].clone()), otherwise: .Some(levels[no].clone()),
+        values: [is_value(code, yes) for code in codes],
+    }
+}
+
+priv fn rarer(a: u64, b: u64, counts: [u64], levels: [str]) -> u64 {
+    if counts[a] != counts[b] { return if counts[a] < counts[b] { a } else { b } }
+    if levels[a] > levels[b] { a } else { b }
+}
+
+priv fn is_value(code: Option<u32>, yes: u64) -> f64 {
+    let .Some(level) = code else { return std.f64.NAN }
+    if level.to_u64() == yes { 1.0 } else { 0.0 }
+}
+
+pub fn Family.Choice.from_words(family: Option<str>, probability_of: Option<str>) -> Family.Choice fails { Error } {
+    Family.Choice { family: if family is .Some(name) { .Some(Family.parse(name)?) } else { .None }, probability_of: probability_of.clone() }
 }

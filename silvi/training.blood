@@ -24,6 +24,7 @@ pub struct Training {
     pub outcome: str
     pub family: Family
     pub probability_of: Option<str>
+    pub otherwise: Option<str>
     pub without_outcome: u64
     pub fit_rows: Vec<u32>
     pub held_out_rows: Vec<u32>
@@ -100,7 +101,7 @@ pub fn Table.training(table: Table, outcome: str, asked: Family.Choice, held_out
         }
     }
     Training {
-        outcome: outcome.clone(), family, probability_of: read.probability_of,
+        outcome: outcome.clone(), family, probability_of: read.probability_of, otherwise: read.otherwise,
         without_outcome: table.rows - with_outcome.len(),
         fit_rows, held_out_rows, start,
         residuals, reweighted, features, skipped,

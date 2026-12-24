@@ -46,7 +46,7 @@ pub fn fit(path: str, outcome: str, options: Fit.Options, save_to: str) -> Fit n
 
 pub fn Table.fit(table: Table, outcome: str, options: Fit.Options) -> Fit needs { std.tasks.Tasks } fails { Error } {
     options.validate()?
-    let training = table.training(outcome, Family.Choice { family: options.family, probability_of: options.probability_of.clone() }, options.held_out)?
+    let training = table.training(outcome, options.asked(), options.held_out)?
     let ensemble = Ensemble { start: training.start, trees: [] }
     let rounds: Vec<Fit.Round> = [training.round(0)]
     let ended = Fit.End.AllTreesGrown
@@ -73,7 +73,7 @@ pub fn Table.fit(table: Table, outcome: str, options: Fit.Options) -> Fit needs 
         grown, ended, replaced_model: false,
         without_outcome: training.without_outcome,
         model: Model {
-            format: MODEL_FORMAT, outcome: training.outcome, family: training.family, probability_of: training.probability_of, options: options.clone(), features: training.model_features(), ensemble,
+            format: MODEL_FORMAT, outcome: training.outcome, family: training.family, probability_of: training.probability_of, otherwise: training.otherwise, options: options.clone(), features: training.model_features(), ensemble,
             fitted: Model.Fitted {
                 fit_rows: training.fit_rows.len(), held_out_rows: training.held_out_rows.len(),
                 data_digest: table.digest(), rounds,
@@ -81,6 +81,10 @@ pub fn Table.fit(table: Table, outcome: str, options: Fit.Options) -> Fit needs 
         },
         skipped: training.skipped,
     }
+}
+
+pub fn Fit.Options.asked(options: Fit.Options) -> Family.Choice {
+    Family.Choice { family: options.family, probability_of: options.probability_of.clone() }
 }
 
 priv fn Fit.Options.validate(options: Fit.Options) fails { Error } {

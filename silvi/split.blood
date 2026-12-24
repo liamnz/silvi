@@ -38,17 +38,18 @@ pub fn Table.split_look(table: Table, outcome: str, asked: Family.Choice, min_ro
     let candidates: Vec<SplitLook.Candidate> = []
     let without_cut: Vec<Skipped> = []
     let histograms = training.histograms(training.fit_rows)
+    let mean = training.family.mean(training.start)
     for feature in 0..training.features.len() {
         let column = training.features[feature].name.clone()
         if move training.choice(feature, histograms[feature], min_rows) is .Some(choice) {
             candidates.push(SplitLook.Candidate {
                 column,
                 question: choice.question,
-                yes: SplitLook.Side { rows: choice.yes.rows, prediction: training.family.mean(training.start + choice.yes.mean_residual()) },
-                no: SplitLook.Side { rows: choice.no.rows, prediction: training.family.mean(training.start + choice.no.mean_residual()) },
+                yes: SplitLook.Side { rows: choice.yes.rows, prediction: mean + choice.yes.weighted_residual / choice.yes.rows.to_f64() },
+                no: SplitLook.Side { rows: choice.no.rows, prediction: mean + choice.no.weighted_residual / choice.no.rows.to_f64() },
                 missing_rows: choice.missing_rows,
                 missing_go: choice.missing_go,
-                loss: std.num.max(loss - choice.loss_removed, 0.0),
+                loss: training.family.loss_after_first_split(loss, mean, choice, training.fit_rows.len()),
             })
         } else {
             without_cut.push(Skipped { column, reason: .NoAllowedCut })
@@ -60,6 +61,21 @@ pub fn Table.split_look(table: Table, outcome: str, asked: Family.Choice, min_ro
     SplitLook {
         outcome: training.outcome, rows: training.fit_rows.len(), without_outcome: training.without_outcome,
         family: training.family, probability_of: training.probability_of,
-        start: training.family.mean(training.start), loss, candidates, skipped,
+        start: mean, loss, candidates, skipped,
     }
+}
+
+priv fn Family.loss_after_first_split(family: Family, loss: f64, mean: f64, choice: Choice, rows: u64) -> f64 {
+    match family {
+        .Normal => std.num.max(loss - choice.loss_removed, 0.0),
+        .Binary => (log_loss_at_own_rate(choice.yes, mean) + log_loss_at_own_rate(choice.no, mean)) / rows.to_f64(),
+    }
+}
+
+priv fn log_loss_at_own_rate(side: Sums, mean: f64) -> f64 {
+    let rows = side.rows.to_f64()
+    let ones = mean * rows + side.weighted_residual
+    let rate = ones / rows
+    if !(rate > 0.0 && rate < 1.0) { return 0.0 }
+    -(ones * std.f64.ln(rate) + (rows - ones) * std.f64.ln(1.0 - rate))
 }

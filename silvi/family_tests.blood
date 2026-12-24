@@ -1,14 +1,14 @@
 namespace silvi
 
-const WET: str = "rain,wet\n1,0\n2,0\n3,1\n4,1\n"
+priv const WET: str = "rain,wet\n1,0\n2,0\n3,1\n4,1\n"
 
-const PASSED: str = "hours,passed\n1,no\n2,no\n3,no\n4,yes\n5,yes\n6,no\n7,yes\n8,yes\n9,yes\n10,yes\n"
+priv const PASSED: str = "hours,passed\n1,no\n2,no\n3,no\n4,yes\n5,yes\n6,no\n7,yes\n8,yes\n9,yes\n10,yes\n"
 
-fn one_full_step() -> Fit.Options {
+priv fn one_full_step() -> Fit.Options {
     Fit.Options { trees: 1, step_size: 1.0, max_leaves: 2, min_rows: 1, held_out: .None }
 }
 
-fn near(a: f64, b: f64) -> bool {
+priv fn near(a: f64, b: f64) -> bool {
     std.f64.abs(a - b) < 1e-9
 }
 
@@ -73,6 +73,7 @@ test "a binary model reads back from its file text" {
         let read = Model.parse_json(model.to_json())?
         assert read.family == .Binary
         assert read.probability_of is .Some("yes")
+        assert read.otherwise is .Some("no")
     }
 }
 
@@ -88,7 +89,43 @@ test "outcomes that fit no family are refused" {
 }
 
 test "a family is known by its plain name" {
-    assert Family.named("binary")? == .Binary
-    assert Family.named("Normal")? == .Normal
-    assert (try Family.named("bernoulli")) is .Err(Error { .. })
+    assert Family.parse("binary")? == .Binary
+    assert Family.parse("Normal")? == .Normal
+    assert (try Family.parse("bernoulli")) is .Err(Error { .. })
+}
+
+test "when it predicts, a value the model never met counts as no outcome" {
+    provide { std.tasks.PoolTasks } {
+        let model = Table.parse_csv(PASSED)?.fit("passed", one_full_step())?.model
+        let known = Table.parse_csv("hours,passed\n1,no\n9,yes\n")?.predicted(model, .None)?
+        let with_stranger = Table.parse_csv("hours,passed\n1,no\n9,yes\n5,maybe\n")?.predicted(model, .None)?
+        assert with_stranger.outcomes is .Some(actual) && std.f64.is_nan(actual[2])
+        assert near(with_stranger.loss ?? 0.0, known.loss ?? 1.0)
+    }
+}
+
+test "a binary fit with held-out rows records their log loss" {
+    provide { std.tasks.PoolTasks } {
+        let rows = ["${at % 10},${if (at * 7) % 10 < at % 10 { "1" } else { "0" }}" for at in 0..400u64]
+        let fit = Table.parse_csv("x,y\n${std.text.join(rows, "\n")}\n")?.fit("y", Fit.Options { trees: 20, min_rows: 1 })?
+        let rounds = fit.model.fitted.rounds
+        assert fit.model.family == .Binary
+        assert (rounds[rounds.len() - 1].held_out_loss ?? 9.0) < (rounds[0].held_out_loss ?? 0.0)
+    }
+}
+
+test "a side whose summed weight is too small is not split off" {
+    let sure = Sums { rows: 5, weight: MIN_WEIGHT / 10.0, weighted_residual: 0.0001 }
+    let unsure = Sums { rows: 5, weight: 1.0, weighted_residual: -0.5 }
+    assert best_cut([sure, unsure, Sums.none()], [0, 1], 1) is .None
+    assert best_cut([unsure, Sums { rows: 5, weight: 1.0, weighted_residual: 0.5 }, Sums.none()], [0, 1], 1) is .Some(_)
+}
+
+test "the first split of a binary outcome shows each side's own rate and the log loss it gives" {
+    provide { std.tasks.PoolTasks } {
+        let look = Table.parse_csv("x,y\n1,0\n2,0\n3,0\n4,1\n5,1\n6,1\n7,1\n8,0\n")?.split_look("y", Family.Choice {}, 4)?
+        let best = look.candidates[0]
+        assert near(best.yes.prediction, 0.25) && near(best.no.prediction, 0.75)
+        assert near(best.loss, -(0.75 * std.f64.ln(0.75) + 0.25 * std.f64.ln(0.25)))
+    }
 }
