@@ -9,10 +9,10 @@ namespace silvi
     pub patience: Option<u64> = .Some(20)
 }
 
-@derive(Copy, Eq) pub enum Fit.Ended {
-    GrewEveryTree
-    NoLossLeftToRemove
-    HeldOutStoppedImproving
+@derive(Copy, Eq) pub enum Fit.End {
+    AllTreesGrown
+    NoLossToRemove
+    HeldOutStalled
 }
 
 @derive(std.Json) pub struct Ensemble {
@@ -28,7 +28,7 @@ namespace silvi
 
 pub struct Fit {
     pub grown: u64
-    pub ended: Fit.Ended
+    pub ended: Fit.End
     pub replaced_model: bool
     pub without_outcome: u64
     pub model: Model
@@ -47,12 +47,12 @@ pub fn Table.fit(table: Table, outcome: str, options: Fit.Options) -> Fit needs 
     let training = table.training(outcome, options.held_out)?
     let ensemble = Ensemble { start: training.start, trees: [] }
     let rounds: Vec<Fit.Round> = [training.round(0)]
-    let ended = Fit.Ended.GrewEveryTree
+    let ended = Fit.End.AllTreesGrown
     let best = rounds[0]
     for _ in 0..options.trees {
         let grown = training.grow(options.max_leaves, options.min_rows).scaled(options.step_size)
         if grown.tree.leaves() == 1 {
-            ended = .NoLossLeftToRemove
+            ended = .NoLossToRemove
             break
         }
         training.learn(grown)
@@ -61,12 +61,12 @@ pub fn Table.fit(table: Table, outcome: str, options: Fit.Options) -> Fit needs 
         rounds.push(round)
         if round.improves_on(best) { best = round }
         if options.patience is .Some(patience) && round.held_out_loss is .Some(_) && round.trees - best.trees >= patience {
-            ended = .HeldOutStoppedImproving
+            ended = .HeldOutStalled
             break
         }
     }
     let grown = ensemble.trees.len()
-    if options.patience is .Some(_) { ensemble.trees.truncate(best.trees) }
+    if options.patience is .Some(_) && best.held_out_loss is .Some(_) { ensemble.trees.truncate(best.trees) }
     Fit {
         grown, ended, replaced_model: false,
         without_outcome: training.without_outcome,

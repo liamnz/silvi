@@ -3,7 +3,7 @@ namespace silvi_cli
 priv fn report(move usage: cli.Usage) -> u8 needs { std.sys.Stdio } {
     let .Error { err } = usage.kind else { return cli.report(usage) }
     let command = command_of(usage.usage)
-    let said = if err is .MissingRequired { .. } { needs_more(usage.message, usage.usage, command) } else { in_our_voice(err, command) }
+    let said = if err is .MissingRequired { .. } { needs_more(usage.message, usage.usage, command) } else { reworded(err, command) }
     let .Some(said) = said else { return cli.report(usage) }
     std.sys.Stdio.eprintln("silvi: ${said.message}\n  ${said.advice}")
     usage.code
@@ -18,9 +18,13 @@ priv fn command_of(usage_line: str) -> str {
     if named.is_empty() { "silvi" } else { std.text.join(named, " ") }
 }
 
-priv fn in_our_voice(err: cli.ParseError, command: str) -> Option<silvi.Error> {
+priv fn reworded(err: cli.ParseError, command: str) -> Option<silvi.Error> {
     let see_help = "Run \"$command --help\" to see what it takes."
     match err {
+        .UnknownFlag { flag, pass_through_tip: true, .. } => .Some(silvi.Error {
+            message: "\"$command\" has no option called $flag.",
+            advice: "If $flag is a file or a value, not an option, put -- before it.",
+        }),
         .UnknownFlag { flag, suggestion, .. } => .Some(silvi.Error {
             message: "\"$command\" has no option called $flag.",
             advice: if suggestion is .Some(near) { "Did you mean $near? $see_help" } else { see_help },
@@ -41,9 +45,9 @@ priv fn in_our_voice(err: cli.ParseError, command: str) -> Option<silvi.Error> {
             message: "$flag needs a value after it.",
             advice: see_help,
         }),
-        .InvalidValue { flag, raw, expected, .. } => .Some(silvi.Error {
+        .InvalidValue { flag, raw, expected, detail, .. } => .Some(silvi.Error {
             message: "$flag can't be \"$raw\".",
-            advice: "It needs $expected. $see_help",
+            advice: if detail.is_empty() { "It needs $expected. $see_help" } else { "It needs $expected ($detail). $see_help" },
         }),
         .Duplicate { flag, .. } => .Some(silvi.Error {
             message: "$flag was given more than once.",

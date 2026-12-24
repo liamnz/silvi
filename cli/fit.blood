@@ -27,7 +27,7 @@ priv fn fit(file: str, outcome: str, options: silvi.Fit.Options, save_to: str) -
         out.push("  ${right(count(round.trees), 5)}  ${right(number(std.f64.sqrt(round.loss)), 12)}")
         if round.held_out_loss is .Some(loss) {
             let rmse = std.f64.sqrt(loss)
-            let bar = if first > 0.0 { std.f64.round(rmse / first * 30.0).to_u64() } else { 0 }
+            let bar = if first > 0.0 { std.f64.round(std.num.min(rmse / first, 1.0) * 30.0).to_u64() } else { 0 }
             out.push("  ${right(number(rmse), 16)}  ${std.text.repeat("█", bar)}")
         }
         out.push("\n")
@@ -36,16 +36,18 @@ priv fn fit(file: str, outcome: str, options: silvi.Fit.Options, save_to: str) -
     for skipped in fitted.skipped {
         out.push("${skipped.column} was ${why_skipped(skipped.reason, options.min_rows)}.\n")
     }
-    out.push("${count(grown)} trees of up to ${count(options.max_leaves)} leaves, step size ${number(options.step_size)}, fitted in $took.\n")
+    out.push("${trees(grown)} of up to ${count(options.max_leaves)} leaves, step size ${number(options.step_size)}, fitted in $took.\n")
     if grown == 0 {
         out.push("No question about any column removes any loss, so the model is just the average outcome.\n")
-    } else if fitted.ended == .NoLossLeftToRemove {
-        out.push("silvi stopped early: after ${count(grown)} trees no question removed any more loss.\n")
-    } else if fitted.ended == .HeldOutStoppedImproving {
-        out.push("silvi stopped early: the error on held-out rows had not improved for ${count(grown - kept)} trees in a row.\n")
+    } else if fitted.ended == .NoLossToRemove {
+        out.push("silvi stopped early: after ${trees(grown)} no question removed any more loss.\n")
+    } else if fitted.ended == .HeldOutStalled {
+        out.push("silvi stopped early: the error on held-out rows had not improved for ${trees(grown - kept)} in a row.\n")
     }
-    if kept < grown {
-        out.push("The held-out error was lowest at ${count(kept)} trees, so the model keeps those ${count(kept)}. Later trees fitted the rows they learned from better, but not new rows.\n")
+    if kept == 0 && grown > 0 {
+        out.push("No tree lowered the error on held-out rows, so the model keeps none and is just the average outcome.\n")
+    } else if kept < grown {
+        out.push("The held-out error was lowest at ${trees(kept)}, so the model keeps the first ${count(kept)}. Later trees fitted the rows they learned from better, but not new rows.\n")
     } else if has_held_out && record.best_round().trees < grown {
         out.push("The held-out error was lowest at ${count(record.best_round().trees)} trees. After that, more trees fitted the rows they learned from better, but not new rows.\n")
     }

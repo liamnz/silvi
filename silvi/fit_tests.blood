@@ -113,7 +113,7 @@ test "a fit stops once held-out rows stop improving, and keeps the best trees" {
     provide { std.tasks.PoolTasks } {
         let fit = fitted(noise(), impatient(.Some(5)))?
         let kept = fit.model.ensemble.trees.len()
-        assert fit.ended == .HeldOutStoppedImproving
+        assert fit.ended == .HeldOutStalled
         assert fit.grown == kept + 5
         assert kept == fit.model.fitted.best_round().trees
         assert fit.model.fitted.rounds.len() == fit.grown + 1
@@ -123,7 +123,7 @@ test "a fit stops once held-out rows stop improving, and keeps the best trees" {
 test "without patience a fit grows and keeps every tree" {
     provide { std.tasks.PoolTasks } {
         let fit = fitted(noise(), impatient(.None))?
-        assert fit.ended == .GrewEveryTree
+        assert fit.ended == .AllTreesGrown
         assert fit.model.ensemble.trees.len() == 60
     }
 }

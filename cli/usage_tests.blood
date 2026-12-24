@@ -7,7 +7,7 @@ test "the command is read from the usage line" {
 }
 
 test "a mistyped option is answered with the nearest real one" {
-    let said = in_our_voice(.UnknownFlag { cmd: cli.ROOT_CMD, flag: "--tres", suggestion: .Some("--trees") }, "silvi fit")
+    let said = reworded(.UnknownFlag { cmd: cli.ROOT_CMD, flag: "--tres", suggestion: .Some("--trees") }, "silvi fit")
     assert said is .Some(silvi.Error { message, advice }) && message.contains("--tres") && advice.contains("Did you mean --trees?")
 }
 

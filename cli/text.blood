@@ -48,6 +48,10 @@ pub fn duration(timer: std.time.Timer) -> str needs { std.sys.Clock } {
     if ms < 1000 { "$ms ms" } else { "${number(ms.to_f64() / 1000.0)} s" }
 }
 
+pub fn trees(n: u64) -> str {
+    if n == 1 { "1 tree" } else { "${count(n)} trees" }
+}
+
 pub fn rows(n: u64) -> str {
     if n == 1 { "1 row" } else { "${count(n)} rows" }
 }
