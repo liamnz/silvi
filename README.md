@@ -27,6 +27,10 @@ silvi --help                            # everything else
 
 The CLI help is the manual. If something isn't clear from `--help`, that's a bug in the help.
 
+## Thanks
+
+silvi stands on the shoulders of XGBoost, LightGBM and CatBoost. Nearly every idea in it was theirs first.
+
 ## Licence
 
 MIT or Apache 2.0, at your choice.

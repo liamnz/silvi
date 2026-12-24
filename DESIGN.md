@@ -60,9 +60,16 @@ Growers do no arithmetic of their own. They call the **Kernel**, which offers th
 - **Three ambient services, as Blood effects.** `Trace` (events), `Rng` (every random choice, so a seed fully fixes the model) and `Tasks` (parallelism, with fixed-order reductions so 1 thread and 64 give the same model). Each has swappable handlers, and a silent `Trace` should cost nothing.
 - **Training can pause and resume.** The Fitter can run for N more rounds on an existing `Ensemble`. The Tuner depends on this to judge a setting cheaply before investing in it, and it gives us warm starts for free.
 
-## Defaults worth stealing
+## Ideas we build on
 
-Histogram binning and subtraction, second-order (Newton) steps, learned directions for missing values, native categoricals, ordered outcome statistics, monotone and interaction constraints, early stopping, TreeSHAP contributions and low-precision working residuals. Plug-ins later include GOSS, feature bundling, DART, linear leaves, distributional boosting and EBM-style models.
+Almost everything that makes silvi work was worked out by others first. The main debts:
+
+- **XGBoost:** second-order (Newton) steps with regularised leaves, and learned directions for missing values.
+- **LightGBM:** histogram binning and subtraction, leaf-wise growth, native categoricals, low-precision working residuals, and later GOSS and feature bundling.
+- **CatBoost:** ordered outcome statistics for categories, and oblivious trees.
+- **Others:** Friedman's gradient boosting itself, TreeSHAP contributions, DART, distributional boosting (NGBoost) and explainable boosting (InterpretML).
+
+silvi's own contribution is in how these are put together and shown, not in the ideas themselves.
 
 ## Transparency
 
@@ -115,6 +122,6 @@ Tuning can be stepped through. Advance one trial or one round of the search at a
 
 ## Speed targets
 
-- Match LightGBM's CPU training time at the same accuracy.
+- Match LightGBM's CPU training time at the same accuracy. LightGBM sets the standard here.
 - A 20k-row fit, including the report, in under 1 s.
 - Cold start in under 10 ms.

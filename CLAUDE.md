@@ -2,18 +2,18 @@
 
 ## Goal
 
-A modern gradient boosted tree library that is a joy to use. It takes the best ideas from 30 years of tree ensembles and drops the baggage.
+A modern gradient boosted tree library that is a joy to use. It builds on 30 years of tree ensemble research, and above all on XGBoost, LightGBM and CatBoost. They are the giants whose shoulders silvi stands on. Speak of them with respect, and credit them for their ideas.
 
 - A beautiful, coherent codebase.
-- The most transparent GBM: visuals of the trees, the training and the tuning. No black boxes.
-- The friendliest GBM: easy to get started and easy to go deeper, with impeccable CLI design, great help text and error messages that teach.
+- As transparent as we can make it: visuals of the trees, the training and the tuning, so every step can be seen.
+- As friendly as we can make it: easy to get started and easy to go deeper, with impeccable CLI design, great help text and error messages that teach.
 - Feature rich and hackable, like the PyTorch of GBMs.
 - All-in-one: built-in preprocessing and tuning, so no other tools are needed.
 
 ## Constraints
 
 - **Written in Blood** (https://blood-lang.org/).
-- **From scratch.** Add a dependency only when there is no other way, and treat it as a cost. Other GBM libraries may be used as benchmark and test oracles during development, but never shipped.
+- **From scratch.** Add a dependency only when there is no other way, and treat it as a cost. XGBoost, LightGBM and CatBoost are our reference points for speed and correctness during development, but they are not shipped with silvi.
 - **Fast.** Never trade speed for features. Anything unused should cost nothing. Benchmark performance work.
 - **CPU only** for now.
 - **CLI only** for now. The CLI is a thin shell: parse arguments, call one public library function, and format the result. All the logic lives in the library, so other interfaces (such as Python) can be added later.
