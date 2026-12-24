@@ -1,20 +1,14 @@
 namespace silvi_cli
 
 priv fn split(file: str, outcome: str, min_rows: u64) -> str needs { std.sys.Fs, std.sys.Clock } fails { silvi.Error } {
-    if min_rows == 0 {
-        fail silvi.Error {
-            message: "--min-rows must be at least 1.",
-            advice: "A split has to leave some rows on both sides. The usual setting is 20.",
-        }
-    }
     let timer = std.time.Timer.start()
     let look = silvi.split(file, outcome, min_rows)?
     let took = duration(timer)
     let before = std.f64.sqrt(look.loss)
 
-    let out = "Predicting ${look.outcome} from ${look.path}\n"
+    let out = "Predicting ${look.outcome} from $file\n"
     out.push("${count(look.rows)} rows")
-    if look.dropped > 0 { out.push(", after leaving out ${count(look.dropped)} with no outcome") }
+    if look.without_outcome > 0 { out.push(", after leaving out ${count(look.without_outcome)} with no outcome") }
     out.push("\n\n")
     out.push("With no questions asked, the best prediction for every row is the average, ${number(look.start)}.\n")
     out.push("That is typically off by ${number(before)} (the root mean squared error).\n\n")
@@ -52,7 +46,7 @@ priv fn split(file: str, outcome: str, min_rows: u64) -> str needs { std.sys.Fs,
         out.push("  ${left(candidate.column, column_width)}  ${left(short(candidate.question), question_width)}  ${right(percent(share), 6)}  $bar\n")
     }
     for skipped in look.skipped {
-        out.push("  ${left(skipped.column, column_width)}  ${skipped.reason}\n")
+        out.push("  ${left(skipped.column, column_width)}  ${why_skipped(skipped.reason, min_rows)}\n")
     }
     out.push("\nFound in $took. A tree is this step repeated: ask the best question, then do the same on each side.\n")
     out
@@ -71,5 +65,12 @@ priv fn short(question: silvi.Question) -> str {
         .Below(cut) => "below ${number(cut)}",
         .OneOf(levels) => if levels.len() == 1 { "is ${levels[0]}" } else { "one of ${std.text.join(levels, ", ")}" },
         .Present => "has a value",
+    }
+}
+
+priv fn why_skipped(reason: silvi.SplitLook.Reason, min_rows: u64) -> str {
+    match reason {
+        .TooManyLevels { levels, limit } => "left out: ${count(levels)} distinct text values, and at most $limit fit in buckets",
+        .NoAllowedCut => "no question leaves at least ${count(min_rows)} rows on both sides",
     }
 }

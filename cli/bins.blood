@@ -1,22 +1,18 @@
 namespace silvi_cli
 
-const BUCKETS_SHOWN: u64 = 24
+priv const FIRST_SHOWN: u64 = 12
+priv const LAST_SHOWN: u64 = 6
+priv const ALL_SHOWN_UP_TO: u64 = 24
 
 priv fn bins(file: str, column: str, limit: u64, all: bool) -> str needs { std.sys.Fs } fails { silvi.Error } {
-    if limit < 2 || limit > silvi.BUCKET_LIMIT {
-        fail silvi.Error {
-            message: "--buckets must be from 2 to ${silvi.BUCKET_LIMIT}, but it was $limit.",
-            advice: "A bucket number has to fit in one byte, with one bucket kept for missing values.",
-        }
-    }
     let look = silvi.bins(file, column, limit)?
     let used = look.buckets.len()
     let labels = [holds(bucket.holds) for bucket in look.buckets]
     let label_width: u64 = 6
     for label in labels { label_width = std.num.max(label_width, std.text.str_width(label)) }
-    let most = std.num.max(look.missing, look.buckets.fold(0) { most, bucket => std.num.max(most, bucket.rows) })
+    let most = look.buckets.fold(std.num.max(look.missing, 1)) { most, bucket => std.num.max(most, bucket.rows) }
 
-    let out = "${look.column} in ${look.path}\n"
+    let out = "${look.column} in $file\n"
     let present = look.rows - look.missing
     if used == look.distinct {
         out.push("${count(look.distinct)} distinct values, so each gets its own bucket\n\n")
@@ -25,8 +21,8 @@ priv fn bins(file: str, column: str, limit: u64, all: bool) -> str needs { std.s
     }
     out.push("   bucket  ${left("values", label_width)}     rows\n")
     out.push("  ───────  ${std.text.repeat("─", label_width)}  ───────\n")
-    let skip_from = if all || used <= BUCKETS_SHOWN { used } else { 12 }
-    let skip_to = if skip_from == used { used } else { used - 6 }
+    let skip_from = if all || used <= ALL_SHOWN_UP_TO { used } else { FIRST_SHOWN }
+    let skip_to = if skip_from == used { used } else { used - LAST_SHOWN }
     for b in 0..used {
         if b == skip_from {
             out.push("        ⋮  ${count(skip_to - skip_from)} more buckets, shown with --all\n")
@@ -42,7 +38,7 @@ priv fn bins(file: str, column: str, limit: u64, all: bool) -> str needs { std.s
         out.push("Buckets are narrow where values are common and wide where they are rare,\nso each holds about the same number of rows.\n")
     }
     out.push("From here on, silvi only needs each row's bucket number, which fits in one byte.\n")
-    out.push("Next: silvi split ${look.path} --outcome <column>\n")
+    out.push("Next: silvi split $file --outcome <column>\n")
     out
 }
 

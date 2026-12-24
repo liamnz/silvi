@@ -24,7 +24,7 @@ pub fn Sums.loss_removed(sums: Sums) -> f64 {
 
 pub fn histogram(codes: [u8], residuals: [f64], weights: [f64], buckets: u64) -> Vec<Sums>
     requires codes.len() == residuals.len() && codes.len() == weights.len() {
-    let sums = [Sums.none() for _ in 0..buckets]
+    let sums = Vec.filled(buckets, Sums.none())
     for row in 0..codes.len() {
         let bucket = codes[row].to_u64()
         sums[bucket].rows += 1
@@ -43,8 +43,8 @@ pub struct Cut {
 }
 
 pub fn best_cut(histogram: [Sums], order: [u64], min_rows: u64) -> Option<Cut>
-    requires histogram.len() == order.len() + 1 && min_rows >= 1 {
-    let missing = histogram[order.len()]
+    requires order.len() < histogram.len() && min_rows >= 1 {
+    let missing = histogram[histogram.len() - 1]
     let total = missing
     for bucket in order { total = total.plus(histogram[bucket]) }
     let best: Option<Cut> = .None
@@ -65,8 +65,8 @@ pub fn best_cut(histogram: [Sums], order: [u64], min_rows: u64) -> Option<Cut>
     best
 }
 
-pub fn order_by_mean_residual(histogram: [Sums], buckets: u64) -> Vec<u64> {
-    let order = [bucket for bucket in 0..buckets]
+pub fn order_by_mean_residual(histogram: [Sums]) -> Vec<u64> requires histogram.len() >= 1 {
+    let order = [bucket for bucket in 0..histogram.len() - 1 if histogram[bucket].rows > 0]
     order.sort_by { a, b => histogram[a].mean_residual().cmp(histogram[b].mean_residual()) }
     order
 }

@@ -1,7 +1,6 @@
 namespace silvi
 
 pub struct ColumnsLook {
-    pub path: str
     pub rows: u64
     pub columns: Vec<ColumnsLook.Column>
 }
@@ -20,8 +19,11 @@ pub enum ColumnsLook.Values {
 }
 
 pub fn columns(path: str) -> ColumnsLook needs { std.sys.Fs } fails { Error } {
-    let table = read(path)?
-    ColumnsLook { path: path.clone(), rows: table.rows, columns: [column.summary() for column in table.columns] }
+    read(path)?.columns_look()
+}
+
+pub fn Table.columns_look(table: Table) -> ColumnsLook {
+    ColumnsLook { rows: table.rows, columns: [column.summary() for column in table.columns] }
 }
 
 pub fn Column.summary(column: Column) -> ColumnsLook.Column {
@@ -40,7 +42,7 @@ pub fn Column.summary(column: Column) -> ColumnsLook.Column {
             ColumnsLook.Column { name: column.name.clone(), missing: column.missing, distinct, values }
         }
         .Text { codes, levels } => {
-            let counts: Vec<u64> = [0 for _ in levels]
+            let counts: Vec<u64> = Vec.filled(levels.len(), 0)
             for code in codes {
                 if code is .Some(level) { counts[level.to_u64()] += 1 }
             }

@@ -10,14 +10,16 @@ test "a histogram adds up the rows in each bucket" {
 
 test "the best cut separates low residuals from high ones" {
     let sums = histogram([0, 1, 2, 3], [-1.0, -1.0, 1.0, 1.0], [1.0, 1.0, 1.0, 1.0], 5)
-    let cut = best_cut(sums, [0, 1, 2, 3], 1)
-    assert (cut is .Some(found) && found.first_buckets == 2 && found.loss_removed == 4.0)
+    let .Some(cut) = best_cut(sums, [0, 1, 2, 3], 1) else { fail NotFound {} }
+    assert cut.first_buckets == 2
+    assert cut.loss_removed == 4.0
 }
 
 test "missing rows go to the side they resemble" {
     let sums = histogram([0, 0, 1, 1, 2], [-1.0, -1.0, 1.0, 1.0, 1.0], [1.0, 1.0, 1.0, 1.0, 1.0], 3)
-    let cut = best_cut(sums, [0, 1], 1)
-    assert (cut is .Some(found) && !found.missing_first && found.second.rows == 3)
+    let .Some(cut) = best_cut(sums, [0, 1], 1) else { fail NotFound {} }
+    assert !cut.missing_first
+    assert cut.second.rows == 3
 }
 
 test "no cut is allowed that leaves a side too small" {
@@ -27,5 +29,10 @@ test "no cut is allowed that leaves a side too small" {
 
 test "text buckets are scanned from lowest average residual to highest" {
     let sums = histogram([0, 1, 2], [5.0, -3.0, 1.0], [1.0, 1.0, 1.0], 4)
-    assert order_by_mean_residual(sums, 3) == [1, 2, 0]
+    assert order_by_mean_residual(sums) == [1, 2, 0]
+}
+
+test "text buckets with no rows are left out of the scan" {
+    let sums = histogram([0, 2], [5.0, -3.0], [1.0, 1.0], 4)
+    assert order_by_mean_residual(sums) == [2, 0]
 }

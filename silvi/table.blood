@@ -32,7 +32,7 @@ pub fn Table.column(t: Table, name: str) -> view Column fails { Error } {
     }
 }
 
-pub fn Column.take(column: Column, rows: [u64]) -> Column {
+pub fn Column.at_rows(column: Column, rows: [u64]) -> Column {
     match column.values {
         .Numbers(numbers) => {
             let taken = [numbers[row] for row in rows]
