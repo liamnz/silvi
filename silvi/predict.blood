@@ -18,11 +18,55 @@ pub struct Predicted {
     pub held_out_loss: Option<f64>
 }
 
-pub fn predict(data_path: str, model_path: str, trees: Option<u64>, save_to: Option<str>) -> Predicted needs { std.sys.Fs } fails { Error } {
+pub enum Keep {
+    Nothing
+    All
+    Columns(Vec<str>)
+}
+
+pub fn Keep.parse(words: Option<str>) -> Keep {
+    let .Some(listed) = words else { return .Nothing }
+    if listed == "all" { return .All }
+    .Columns([std.text.trim(name).clone() for name in listed.split(",")])
+}
+
+pub fn predict(data_path: str, model_path: str, trees: Option<u64>, save_to: Option<str>, keep: Keep) -> Predicted needs { std.sys.Fs } fails { Error } {
+    let .Some(path) = save_to else {
+        if !(keep is .Nothing) {
+            fail Error {
+                message: "--keep chooses the columns that go into the saved file, but nothing is being saved.",
+                advice: "Add --save and a file name, such as --save predictions.csv.",
+            }
+        }
+        let model = Model.read(model_path)?
+        return read_with_text(data_path, model.text_columns())?.predicted(model, trees)?
+    }
     let model = Model.read(model_path)?
-    let predicted = read_with_text(data_path, model.text_columns())?.predicted(model, trees)?
-    if save_to is .Some(path) { write_text(path, predicted.table().to_csv())? }
+    let table = read_with_text(data_path, model.text_columns())?
+    let predicted = table.predicted(model, trees)?
+    write_text(path, predicted.table_beside(table, keep)?.to_csv())?
     predicted
+}
+
+pub fn Predicted.table_beside(predicted: Predicted, table: Table, keep: Keep) -> Table fails { Error } {
+    let saved = predicted.table()
+    let kept: Vec<Column> = match keep {
+        .Nothing => [],
+        .All => table.columns.clone(),
+        .Columns(names) => {
+            let chosen: Vec<Column> = []
+            for name in names { chosen.push(table.column(name)?.to_owned()) }
+            chosen
+        }
+    }
+    if kept.any({ column => column.name == saved.columns[0].name }) {
+        fail Error {
+            message: "This file already has a column called \"${saved.columns[0].name}\", the name silvi gives the predictions.",
+            advice: "Leave that column out of --keep, or rename it in the file.",
+        }
+    }
+    kept.append_move(move saved.columns)
+    Table { rows: table.rows, columns: kept }
 }
 
 pub fn Table.predicted(table: Table, model: Model, trees: Option<u64>) -> Predicted fails { Error } {

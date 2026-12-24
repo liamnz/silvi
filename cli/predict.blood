@@ -2,9 +2,9 @@ namespace silvi_cli
 
 priv const ROWS_SHOWN: u64 = 8
 
-priv fn predict(file: str, model: str, trees: Option<u64>, save: Option<str>) -> str needs { std.sys.Fs, std.sys.Clock } fails { silvi.Error } {
+priv fn predict(file: str, model: str, trees: Option<u64>, save: Option<str>, keep: silvi.Keep) -> str needs { std.sys.Fs, std.sys.Clock } fails { silvi.Error } {
     let timer = std.time.Timer.start()
-    let predicted = silvi.predict(file, model, trees, save)?
+    let predicted = silvi.predict(file, model, trees, save, keep)?
     let took = duration(timer)
     let total = predicted.predictions.len()
 
@@ -38,7 +38,11 @@ priv fn predict(file: str, model: str, trees: Option<u64>, save: Option<str>) ->
         if predicted.fitted_rows is .Some(fitted) { out.push(fitted_rows_caveat(fitted, family)) }
     }
     if save is .Some(path) {
-        out.push("Every prediction is saved in $path, one line for each row.\n")
+        out.push(match keep {
+            .Nothing => "Every prediction is saved in $path, one line for each row. To save columns of $file beside them, add: --keep all\n",
+            .All => "Every prediction is saved in $path, beside all the columns of $file.\n",
+            .Columns(names) => "Every prediction is saved in $path, beside ${std.text.join(names, ", ")}.\n",
+        })
     } else {
         out.push("To keep every prediction, add: --save predictions.csv\n")
     }

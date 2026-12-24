@@ -128,3 +128,25 @@ test "predict recognises the rows a model was fitted on, and only those" {
         assert Table.parse_csv("town,size\na,1\n")?.predicted(fit.model, .None)?.fitted_rows is .None
     }
 }
+
+test "saved predictions can sit beside all the columns or chosen ones" {
+    provide { std.tasks.PoolTasks } {
+        let fit = towns_model(2)?
+        let table = Table.parse_csv(TOWNS)?
+        let predicted = table.predicted(fit.model, .None)?
+        assert predicted.table_beside(table, .Nothing)?.columns.len() == 1
+        let beside_all = predicted.table_beside(table, .All)?
+        assert beside_all.columns.len() == table.columns.len() + 1
+        assert beside_all.columns[beside_all.columns.len() - 1].name == "predicted_price"
+        let beside_some = predicted.table_beside(table, Keep.parse(.Some("size, town")))?
+        assert [column.name.clone() for column in beside_some.columns] == ["size", "town", "predicted_price"]
+        assert beside_some.to_csv().starts_with("size,town,predicted_price\n")
+        assert (try predicted.table_beside(table, Keep.parse(.Some("size,nowhere")))) is .Err(Error { .. })
+    }
+}
+
+test "the columns to keep are read from words" {
+    assert Keep.parse(.None) is .Nothing
+    assert Keep.parse(.Some("all")) is .All
+    assert Keep.parse(.Some("a")) is .Columns(names) && names == ["a"]
+}

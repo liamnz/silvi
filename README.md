@@ -37,6 +37,7 @@ bin/silvi tree data/california_housing.csv --outcome median_house_value --leaves
 bin/silvi fit data/california_housing.csv --outcome median_house_value    # fit a model and watch the loss fall
 bin/silvi predict data/california_housing.csv        # predict with the model that fit saved in model.silvi
 bin/silvi fit data/california_pricey.csv --outcome pricey                # a yes or no outcome: estimate its probability
+bin/silvi predict data/california_pricey.csv --save predictions.csv --keep all   # save the probabilities beside the data
 bin/silvi bench                                      # how fast the kernel is on this machine
 ```
 
