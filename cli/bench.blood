@@ -1,0 +1,42 @@
+namespace silvi_cli
+
+priv fn bench(rows: u64, features: u64, repeats: u64) -> str needs { std.sys.Clock } fails { silvi.Error } {
+    let look = silvi.bench(rows, features, repeats)?
+    let out = "The kernel on this machine: ${count(look.rows)} made-up rows, ${count(look.features)} features, fastest of ${count(look.repeats)} runs\n\n"
+    out.push("  step                             time      each\n")
+    out.push("  ──────────────────────────  ─────────  ────────\n")
+    for timing in look.timings {
+        let each = timing.best_ns.to_f64() / timing.items.to_f64()
+        out.push("  ${left(step_name(timing.step), 26)}  ${right(milliseconds(timing.best_ns), 9)}  ${right(nanoseconds(each), 8)}  per ${item_name(timing.step)}\n")
+    }
+    out
+}
+
+priv fn step_name(step: silvi.BenchLook.Step) -> str {
+    match step {
+        .HistogramEveryRow => "histogram of every row",
+        .HistogramHalfTheRows => "histogram of half the rows",
+        .BestCut => "best cut in a histogram",
+        .Divide => "divide rows in two",
+    }
+}
+
+priv fn item_name(step: silvi.BenchLook.Step) -> str {
+    match step {
+        .HistogramEveryRow | .HistogramHalfTheRows => "row and feature",
+        .BestCut => "bucket",
+        .Divide => "row",
+    }
+}
+
+priv fn milliseconds(ns: u64) -> str {
+    let out = ""
+    std.text.push_f64(mut out, ns.to_f64() / 1000000.0, 2)
+    "$out ms"
+}
+
+priv fn nanoseconds(ns: f64) -> str {
+    let out = ""
+    std.text.push_f64(mut out, ns, 2)
+    "$out ns"
+}

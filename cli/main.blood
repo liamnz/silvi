@@ -39,6 +39,15 @@ pub enum Command {
         @cli.Command(help: "The fewest rows a split may leave on either side", default: "20", value_name: "N")
         min_rows: u64,
     },
+    @cli.Command(help: "How fast the kernel is on this machine")
+    Bench {
+        @cli.Command(help: "How many made-up rows to use", default: "1000000", value_name: "N")
+        rows: u64,
+        @cli.Command(help: "How many made-up features to use", default: "8", value_name: "N")
+        features: u64,
+        @cli.Command(help: "How many times to run each step. The fastest run counts", default: "7", value_name: "N")
+        repeats: u64,
+    },
 }
 
 pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock } {
@@ -66,5 +75,6 @@ pub fn run(command: Command) -> str needs { std.sys.Fs, std.sys.Clock } fails { 
         .Bins { file, column, buckets, all } => bins(file, column, buckets, all)?,
         .Split { file, outcome, min_rows } => split(file, outcome, min_rows)?,
         .Tree { file, outcome, leaves, min_rows } => tree(file, outcome, leaves, min_rows)?,
+        .Bench { rows, features, repeats } => bench(rows, features, repeats)?,
     }
 }

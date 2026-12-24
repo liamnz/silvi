@@ -34,6 +34,13 @@ bin/silvi columns data/california_housing.csv        # what silvi reads from a f
 bin/silvi bins data/california_housing.csv median_income --buckets 12   # one column sorted into buckets
 bin/silvi split data/california_housing.csv --outcome median_house_value # the best first question a tree can ask
 bin/silvi tree data/california_housing.csv --outcome median_house_value --leaves 6   # one whole tree
+bin/silvi bench                                      # how fast the kernel is on this machine
+```
+
+To compare the kernel with the same steps hand-written in C:
+
+```
+clang -O3 -march=native bench/kernel_reference.c -o bin/kernel_reference && bin/kernel_reference
 ```
 
 `data/california_housing.csv` is the California housing data from the 1990 census: 20,640 districts, with the median house value as the outcome.

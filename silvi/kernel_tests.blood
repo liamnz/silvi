@@ -53,3 +53,9 @@ test "a total adds up only the rows it is given" {
     assert sums.rows == 2
     assert sums.weighted_residual == 3.0
 }
+
+test "dividing rows that all go one way leaves the other side empty" {
+    let divided = divide([0, 0, 0], [0, 1, 2], [true])
+    assert divided.yes == [0, 1, 2]
+    assert divided.no.is_empty()
+}

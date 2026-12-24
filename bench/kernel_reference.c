@@ -1,0 +1,101 @@
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <time.h>
+
+typedef struct { uint64_t rows; double weight; double weighted_residual; } Sums;
+
+static uint64_t state = 2026;
+static uint64_t next(void) {
+    uint64_t z = (state += 0x9e3779b97f4a7c15ull);
+    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ull;
+    z = (z ^ (z >> 27)) * 0x94d049bb133111ebull;
+    return z ^ (z >> 31);
+}
+
+static double now_ns(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return t.tv_sec * 1e9 + t.tv_nsec;
+}
+
+__attribute__((noinline))
+static void histogram(const uint8_t *codes, const uint64_t *rows, uint64_t n, const double *residuals, const double *weights, Sums *sums, uint64_t buckets) {
+    for (uint64_t b = 0; b < buckets; b++) sums[b] = (Sums){0, 0.0, 0.0};
+    for (uint64_t i = 0; i < n; i++) {
+        uint64_t row = rows[i];
+        Sums *s = &sums[codes[row]];
+        s->rows += 1;
+        s->weight += weights[row];
+        s->weighted_residual += weights[row] * residuals[row];
+    }
+}
+
+static double loss_removed(Sums s) { return s.weight > 0.0 ? s.weighted_residual * s.weighted_residual / s.weight : 0.0; }
+
+__attribute__((noinline))
+static uint64_t best_cut(const Sums *sums, uint64_t value_buckets, uint64_t min_rows, double *best_out) {
+    Sums missing = sums[value_buckets], total = missing, below = {0, 0.0, 0.0};
+    for (uint64_t b = 0; b < value_buckets; b++) { total.rows += sums[b].rows; total.weight += sums[b].weight; total.weighted_residual += sums[b].weighted_residual; }
+    double best = 0.0; uint64_t at = 0;
+    for (uint64_t first = 1; first <= value_buckets; first++) {
+        Sums s = sums[first - 1];
+        below.rows += s.rows; below.weight += s.weight; below.weighted_residual += s.weighted_residual;
+        for (int with_missing = 0; with_missing < 2; with_missing++) {
+            if (with_missing && missing.rows == 0) continue;
+            Sums a = below;
+            if (with_missing) { a.rows += missing.rows; a.weight += missing.weight; a.weighted_residual += missing.weighted_residual; }
+            Sums b = { total.rows - a.rows, total.weight - a.weight, total.weighted_residual - a.weighted_residual };
+            if (a.rows < min_rows || b.rows < min_rows) continue;
+            double gain = loss_removed(a) + loss_removed(b) - loss_removed(total);
+            if (gain > best) { best = gain; at = first; }
+        }
+    }
+    *best_out = best;
+    return at;
+}
+
+__attribute__((noinline))
+static uint64_t divide(const uint8_t *codes, const uint64_t *rows, uint64_t n, const uint8_t *goes_yes, uint64_t *yes, uint64_t *no) {
+    uint64_t y = 0, m = 0;
+    for (uint64_t i = 0; i < n; i++) {
+        uint64_t row = rows[i];
+        if (goes_yes[codes[row]]) yes[y++] = row; else no[m++] = row;
+    }
+    return y;
+}
+
+static void report(const char *step, double ns, double items, const char *item) {
+    printf("  %-26s  %6.2f ms  %5.2f ns  per %s\n", step, ns / 1e6, ns / items, item);
+}
+
+int main(int argc, char **argv) {
+    uint64_t n = argc > 1 ? strtoull(argv[1], 0, 10) : 1000000, features = argc > 2 ? strtoull(argv[2], 0, 10) : 8, repeats = 7, buckets = 256;
+    uint8_t **codes = malloc(features * sizeof *codes);
+    for (uint64_t f = 0; f < features; f++) { codes[f] = malloc(n); for (uint64_t i = 0; i < n; i++) codes[f][i] = next() % 255; }
+    double *residuals = malloc(n * sizeof(double)), *weights = malloc(n * sizeof(double));
+    uint64_t *every = malloc(n * sizeof(uint64_t)), *half = malloc(n * sizeof(uint64_t)), half_n = 0;
+    for (uint64_t i = 0; i < n; i++) { residuals[i] = (double)(next() >> 11) / 9007199254740992.0 - 0.5; weights[i] = 1.0; every[i] = i; if (next() & 1) half[half_n++] = i; }
+    Sums sums[256];
+    volatile uint64_t sink = 0;
+    printf("The C reference kernel: %llu made-up rows, %llu features, fastest of %llu runs\n\n", (unsigned long long)n, (unsigned long long)features, (unsigned long long)repeats);
+
+    double best = 1e300;
+    for (uint64_t r = 0; r < repeats; r++) { double t = now_ns(); for (uint64_t f = 0; f < features; f++) { histogram(codes[f], every, n, residuals, weights, sums, buckets); sink += sums[0].rows; } t = now_ns() - t; if (t < best) best = t; }
+    report("histogram of every row", best, (double)n * features, "row and feature");
+
+    best = 1e300;
+    for (uint64_t r = 0; r < repeats; r++) { double t = now_ns(); for (uint64_t f = 0; f < features; f++) { histogram(codes[f], half, half_n, residuals, weights, sums, buckets); sink += sums[0].rows; } t = now_ns() - t; if (t < best) best = t; }
+    report("histogram of half the rows", best, (double)half_n * features, "row and feature");
+
+    best = 1e300;
+    for (uint64_t r = 0; r < repeats; r++) { double t = now_ns(); histogram(codes[0], every, n, residuals, weights, sums, buckets); for (int k = 0; k < 1000; k++) { double g; sink += best_cut(sums, buckets - 1, 20, &g); } t = now_ns() - t; if (t < best) best = t; }
+    report("best cut in a histogram", best, 1000.0 * buckets, "bucket");
+
+    uint8_t goes_yes[256];
+    for (int b = 0; b < 256; b++) goes_yes[b] = b % 2 == 0;
+    best = 1e300;
+    for (uint64_t r = 0; r < repeats; r++) { double t = now_ns(); uint64_t *yes = malloc(n * sizeof(uint64_t)), *no = malloc(n * sizeof(uint64_t)); sink += divide(codes[0], every, n, goes_yes, yes, no); t = now_ns() - t; free(yes); free(no); if (t < best) best = t; }
+    report("divide rows in two", best, (double)n, "row");
+    return 0;
+}

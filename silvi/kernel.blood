@@ -50,11 +50,20 @@ pub struct Divided {
 }
 
 pub fn divide(codes: [u8], rows: [u64], bucket_goes_yes: [bool]) -> Divided {
-    let divided = Divided { yes: [], no: [] }
+    let yes: Vec<u64> = Vec.filled(rows.len(), 0)
+    let no: Vec<u64> = Vec.filled(rows.len(), 0)
+    let yes_count: u64 = 0
+    let no_count: u64 = 0
     for row in rows {
-        if bucket_goes_yes[codes[row].to_u64()] { divided.yes.push(row) } else { divided.no.push(row) }
+        let goes_yes: u64 = if bucket_goes_yes[codes[row].to_u64()] { 1 } else { 0 }
+        yes[yes_count] = row
+        no[no_count] = row
+        yes_count += goes_yes
+        no_count += 1 - goes_yes
     }
-    divided
+    yes.truncate(yes_count)
+    no.truncate(no_count)
+    Divided { yes, no }
 }
 
 @derive(Copy, Eq) pub enum Half { First, Second }
