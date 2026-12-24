@@ -1,11 +1,7 @@
-// The Table: columns as the user knows them. Readers make one, and every later stage starts from one.
 namespace silvi
 
 pub enum Values {
-    /// One number per row. A missing cell is NaN, so the column stays a flat
-    /// list of f64 that the kernel can scan without unwrapping anything.
     Numbers(Vec<f64>)
-    /// Each row holds the position of its value in `levels`, or `.None` when missing.
     Text { codes: Vec<Option<u32>>, levels: Vec<str> }
 }
 
@@ -20,11 +16,8 @@ pub struct Table {
     pub columns: Vec<Column>
 }
 
-/// Something went wrong that the user can fix.
 pub struct Error {
-    /// What happened.
     pub message: str
-    /// What to try next.
     pub advice: str
 }
 
@@ -36,5 +29,20 @@ pub fn Table.column(t: Table, name: str) -> view Column fails { Error } {
     fail Error {
         message: "There is no column called \"$name\".",
         advice: "The columns are: ${std.text.join(names, ", ")}.",
+    }
+}
+
+pub fn Column.take(column: Column, rows: [u64]) -> Column {
+    match column.values {
+        .Numbers(numbers) => {
+            let taken = [numbers[row] for row in rows]
+            let missing = taken.count { x => std.f64.is_nan(x) }
+            Column { name: column.name.clone(), values: .Numbers(taken), missing }
+        }
+        .Text { codes, levels } => {
+            let taken = [codes[row] for row in rows]
+            let missing = taken.count { code => code is .None }
+            Column { name: column.name.clone(), values: .Text { codes: taken, levels: levels.clone() }, missing }
+        }
     }
 }

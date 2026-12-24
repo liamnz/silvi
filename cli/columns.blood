@@ -29,7 +29,6 @@ priv fn columns(file: str) -> str needs { std.sys.Fs, std.sys.Clock } fails { si
     out
 }
 
-/// A short picture of a column's values.
 priv fn picture(values: silvi.ColumnsLook.Values) -> str {
     match values {
         .AllMissing => "all missing",

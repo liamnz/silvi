@@ -24,6 +24,7 @@ A modern gradient boosted tree library that is a joy to use. It builds on 30 yea
 ## Working style
 
 - Development is agentic. Liam judges how it feels ("does it spark joy?"). Claude owns the design and implementation.
+- **No comments in the source.** The code is the record of what silvi does. If something needs explaining, use a clearer name, a smaller function or a test, and put the reason for an odd choice in the commit message. The only exception is comment syntax that does a job, such as a doc comment Blood turns into help text.
 - Keep docs light: only this file, README.md (how to run and use silvi), DESIGN.md (the shape of the system) and ROADMAP.md (the intended direction of development). Usage details go in the CLI help. Don't log small decisions; the code is the record. Changing our minds and the architecture is fine.
 - **Commit straight to main.** No pull requests or review ceremony.
 - **Every piece of work ends at the CLI.** Slice work thin enough that each piece finishes with a `silvi` command Liam can run and see output from, even if the output is intermediate or a prototype.

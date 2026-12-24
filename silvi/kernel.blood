@@ -1,0 +1,72 @@
+namespace silvi
+
+@derive(Copy) pub struct Sums {
+    pub rows: u64
+    pub weight: f64
+    pub weighted_residual: f64
+}
+
+pub fn Sums.none() -> Sums {
+    Sums { rows: 0, weight: 0.0, weighted_residual: 0.0 }
+}
+
+pub fn Sums.plus(a: Sums, b: Sums) -> Sums {
+    Sums { rows: a.rows + b.rows, weight: a.weight + b.weight, weighted_residual: a.weighted_residual + b.weighted_residual }
+}
+
+pub fn Sums.mean_residual(sums: Sums) -> f64 {
+    if sums.weight > 0.0 { sums.weighted_residual / sums.weight } else { 0.0 }
+}
+
+pub fn Sums.loss_removed(sums: Sums) -> f64 {
+    if sums.weight > 0.0 { sums.weighted_residual * sums.weighted_residual / sums.weight } else { 0.0 }
+}
+
+pub fn histogram(codes: [u8], residuals: [f64], weights: [f64], buckets: u64) -> Vec<Sums>
+    requires codes.len() == residuals.len() && codes.len() == weights.len() {
+    let sums = [Sums.none() for _ in 0..buckets]
+    for row in 0..codes.len() {
+        let bucket = codes[row].to_u64()
+        sums[bucket].rows += 1
+        sums[bucket].weight += weights[row]
+        sums[bucket].weighted_residual += weights[row] * residuals[row]
+    }
+    sums
+}
+
+pub struct Cut {
+    pub first_buckets: u64
+    pub missing_first: bool
+    pub first: Sums
+    pub second: Sums
+    pub loss_removed: f64
+}
+
+pub fn best_cut(histogram: [Sums], order: [u64], min_rows: u64) -> Option<Cut>
+    requires histogram.len() == order.len() + 1 && min_rows >= 1 {
+    let missing = histogram[order.len()]
+    let total = missing
+    for bucket in order { total = total.plus(histogram[bucket]) }
+    let best: Option<Cut> = .None
+    let below = Sums.none()
+    for first_buckets in 1..=order.len() {
+        below = below.plus(histogram[order[first_buckets - 1]])
+        for missing_first in [false, true] {
+            if missing_first && missing.rows == 0 { continue }
+            let first = if missing_first { below.plus(missing) } else { below }
+            let second = Sums { rows: total.rows - first.rows, weight: total.weight - first.weight, weighted_residual: total.weighted_residual - first.weighted_residual }
+            if first.rows < min_rows || second.rows < min_rows { continue }
+            let loss_removed = first.loss_removed() + second.loss_removed() - total.loss_removed()
+            if loss_removed > (if best is .Some(cut) { cut.loss_removed } else { 0.0 }) {
+                best = .Some(Cut { first_buckets, missing_first, first, second, loss_removed })
+            }
+        }
+    }
+    best
+}
+
+pub fn order_by_mean_residual(histogram: [Sums], buckets: u64) -> Vec<u64> {
+    let order = [bucket for bucket in 0..buckets]
+    order.sort_by { a, b => histogram[a].mean_residual().cmp(histogram[b].mean_residual()) }
+    order
+}

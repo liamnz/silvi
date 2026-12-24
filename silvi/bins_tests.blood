@@ -7,7 +7,7 @@ priv fn number_column(move numbers: Vec<f64>) -> Column {
 
 test "few distinct values each get their own bucket" {
     let binned = number_column([3.0, 1.0, 2.0, 1.0, 3.0]).binned(255)?
-    assert binned.buckets == 3
+    assert binned.value_buckets == 3
     assert binned.codes == [2, 0, 1, 0, 2]
 }
 
@@ -20,7 +20,7 @@ test "many distinct values share buckets of about equal size" {
     let binned = number_column([i.to_f64() for i in 0..1000]).binned(10)?
     let rows: Vec<u64> = [0 for _ in 0..10]
     for code in binned.codes { rows[code.to_u64()] += 1 }
-    assert binned.buckets == 10
+    assert binned.value_buckets == 10
     assert rows.all { n => n == 100 }
 }
 
@@ -28,7 +28,7 @@ test "a heavy value doesn't starve the buckets after it" {
     let numbers: Vec<f64> = [0.0 for _ in 0..900]
     for i in 1..=100 { numbers.push(i.to_f64()) }
     let binned = number_column(numbers).binned(11)?
-    assert binned.buckets == 11
+    assert binned.value_buckets == 11
 }
 
 test "missing rows go in the bucket after the last" {

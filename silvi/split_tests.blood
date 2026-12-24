@@ -1,0 +1,58 @@
+namespace silvi
+
+priv fn look(csv: str, min_rows: u64) -> SplitLook needs { std.sys.Fs } fails { Error, std.sys.IoError } {
+    std.sys.write_text("data.csv", csv)?
+    split("data.csv", "y", min_rows)?
+}
+
+test "the first split is the question that removes the most loss" {
+    provide { std.sys.MemFs } {
+        let found = look("x,noise,y\n1,5,10\n2,3,10\n3,4,20\n4,6,20\n", 1)?
+        assert found.start == 15.0
+        assert found.loss == 25.0
+        assert found.candidates[0].column == "x"
+        assert (found.candidates[0].question is .Below(cut) && cut == 2.5)
+        assert found.candidates[0].loss == 0.0
+        assert found.candidates[0].yes.prediction == 10.0
+    }
+}
+
+test "a text column's question names the smaller group" {
+    provide { std.sys.MemFs } {
+        let found = look("town,y\na,1\nb,9\nc,1\na,1\nb,9\nc,1\n", 1)?
+        assert (found.candidates[0].question is .OneOf(levels) && levels == ["b"])
+        assert found.candidates[0].yes.prediction == 9.0
+    }
+}
+
+test "rows with no outcome are left out" {
+    provide { std.sys.MemFs } {
+        let found = look("x,y\n1,1\n2,\n3,3\n", 1)?
+        assert found.rows == 2
+        assert found.dropped == 1
+    }
+}
+
+test "rows missing a value are sent to the side they resemble" {
+    provide { std.sys.MemFs } {
+        let found = look("x,y\n1,1\n1,1\n2,9\n2,9\n,9\n", 1)?
+        assert found.candidates[0].missing == 1
+        assert !found.candidates[0].missing_yes
+        assert found.candidates[0].no.rows == 3
+    }
+}
+
+test "a column with no allowed split is skipped with a reason" {
+    provide { std.sys.MemFs } {
+        let found = look("x,y\n1,1\n2,2\n3,3\n", 2)?
+        assert found.candidates.is_empty()
+        assert found.skipped[0].column == "x"
+    }
+}
+
+test "a text outcome is an error" {
+    provide { std.sys.MemFs } {
+        std.sys.write_text("data.csv", "x,y\n1,a\n2,b\n")?
+        assert (try split("data.csv", "y", 1)).is_err()
+    }
+}

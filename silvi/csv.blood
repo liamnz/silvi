@@ -1,25 +1,16 @@
-// The CSV Reader: turns a CSV file's bytes into a Table.
-//
-// It works in two passes. The first finds where every cell starts and ends.
-// The second goes column by column and decides what each column holds.
 namespace silvi
 
-/// Where one cell sits in the file's bytes.
 @derive(Copy) priv struct Cell {
     at: u64
     len: u64
-    /// The cell was in quotes and holds a doubled quote to undo.
     escaped: bool
 }
 
 priv struct Grid {
-    /// Row after row, `width` cells each. The first row is the column names.
     cells: Vec<Cell>
     width: u64
 }
 
-/// The first row holds the column names. A column is a number column when
-/// every cell that isn't missing reads as a number, and text otherwise.
 pub fn Table.parse_csv(data: [u8]) -> Table fails { Error } {
     let grid = Grid.parse(data)?
     let rows = grid.cells.len() / grid.width - 1
@@ -31,7 +22,6 @@ pub fn Table.parse_csv(data: [u8]) -> Table fails { Error } {
     Table { rows, columns }
 }
 
-/// Cells that stand for "no value here".
 pub const MISSING: [str; 8] = ["", "NA", "N/A", "NaN", "nan", "null", "NULL", "?"]
 
 pub fn is_missing(cell: [u8]) -> bool {
@@ -44,10 +34,8 @@ priv fn Grid.parse(data: [u8]) -> Grid fails { Error } {
     let width: u64 = 0
     let in_row: u64 = 0
     let line: u64 = 1
-    // Some programs start a file with three invisible marker bytes.
     let i: u64 = if n >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF { 3 } else { 0 }
     while i <= n {
-        // Read one cell.
         if i < n && data[i] == '"' {
             let cell = quoted_cell(data, i + 1, mut line)?
             cells.push(cell)
@@ -58,7 +46,6 @@ priv fn Grid.parse(data: [u8]) -> Grid fails { Error } {
             cells.push(Cell { at: start, len: i - start, escaped: false })
         }
         in_row += 1
-        // Then see what follows it: a comma, or the end of the row.
         if i < n && data[i] == ',' {
             i += 1
             continue
@@ -72,7 +59,6 @@ priv fn Grid.parse(data: [u8]) -> Grid fails { Error } {
         }
         i += 1
         if in_row == 1 && cells[cells.len() - 1].len == 0 {
-            // A blank line. Skip it.
             cells.truncate(cells.len() - 1)
         } else if width == 0 {
             width = in_row
@@ -94,7 +80,6 @@ priv fn Grid.parse(data: [u8]) -> Grid fails { Error } {
     Grid { cells, width }
 }
 
-/// The cell whose opening quote sits just before `start`.
 priv fn quoted_cell(data: [u8], start: u64, mut line: u64) -> Cell fails { Error } {
     let opened_on = line
     let escaped = false
@@ -160,7 +145,6 @@ priv fn Grid.column(grid: Grid, data: [u8], column: u64, rows: u64, move name: s
     Column { name, values: .Text { codes, levels }, missing }
 }
 
-/// One column as numbers, or `.None` as soon as one cell isn't a number.
 priv fn Grid.numbers(grid: Grid, data: [u8], column: u64, rows: u64) -> Option<Vec<f64>> {
     let numbers: Vec<f64> = Vec.with_capacity(rows)
     for row in 1..=rows {

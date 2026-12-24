@@ -1,6 +1,5 @@
 namespace silvi_cli
 
-/// With more buckets than this, the middle ones are left out unless asked for.
 const BUCKETS_SHOWN: u64 = 24
 
 priv fn bins(file: str, column: str, limit: u64, all: bool) -> str needs { std.sys.Fs } fails { silvi.Error } {

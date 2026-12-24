@@ -1,4 +1,3 @@
-// Look inside the Reader: what silvi makes of each column in a file.
 namespace silvi
 
 pub struct ColumnsLook {
@@ -16,12 +15,10 @@ pub struct ColumnsLook.Column {
 
 pub enum ColumnsLook.Values {
     Numbers { low: f64, high: f64, whole: bool }
-    /// The distinct values, most common first.
     Text { levels: Vec<str> }
     AllMissing
 }
 
-/// What silvi reads from a file.
 pub fn columns(path: str) -> ColumnsLook needs { std.sys.Fs } fails { Error } {
     let table = read(path)?
     ColumnsLook { path: path.clone(), rows: table.rows, columns: [column.summary() for column in table.columns] }
@@ -55,7 +52,6 @@ pub fn Column.summary(column: Column) -> ColumnsLook.Column {
     }
 }
 
-/// The values that aren't missing, smallest first.
 priv fn sorted_present(numbers: [f64]) -> Vec<f64> {
     let present = [x for x in numbers if !std.f64.is_nan(x)]
     present.sort_by { a, b => a.cmp(b) }

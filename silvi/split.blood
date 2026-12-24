@@ -1,0 +1,117 @@
+namespace silvi
+
+pub enum Question {
+    Below(f64)
+    OneOf(Vec<str>)
+    Present
+}
+
+pub struct SplitLook {
+    pub path: str
+    pub outcome: str
+    pub rows: u64
+    pub dropped: u64
+    pub start: f64
+    pub loss: f64
+    pub candidates: Vec<SplitLook.Candidate>
+    pub skipped: Vec<SplitLook.Skipped>
+}
+
+pub struct SplitLook.Candidate {
+    pub column: str
+    pub question: Question
+    pub yes: SplitLook.Side
+    pub no: SplitLook.Side
+    pub missing: u64
+    pub missing_yes: bool
+    pub loss: f64
+}
+
+@derive(Copy) pub struct SplitLook.Side {
+    pub rows: u64
+    pub prediction: f64
+}
+
+pub struct SplitLook.Skipped {
+    pub column: str
+    pub reason: str
+}
+
+pub fn split(path: str, outcome: str, min_rows: u64) -> SplitLook needs { std.sys.Fs } fails { Error } requires min_rows >= 1 {
+    let table = read(path)?
+    let found = table.column(outcome)?
+    let .Numbers(all) = found.values else {
+        fail Error {
+            message: "The outcome column \"$outcome\" holds text.",
+            advice: "For now silvi can only predict a number. Estimating probabilities comes with \"silvi fit\".",
+        }
+    }
+    let kept = [row for row in 0..table.rows if !std.f64.is_nan(all[row])]
+    if kept.is_empty() {
+        fail Error {
+            message: "Every row is missing its outcome, \"$outcome\".",
+            advice: "Choose an outcome column that has values.",
+        }
+    }
+    let rows = kept.len()
+    let outcomes = [all[row] for row in kept]
+
+    let start = outcomes.fold(0.0) { sum, y => sum + y } / rows.to_f64()
+    let residuals = [y - start for y in outcomes]
+    let weights: Vec<f64> = [1.0 for _ in outcomes]
+    let loss = residuals.fold(0.0) { sum, r => sum + r * r } / rows.to_f64()
+
+    let candidates: Vec<SplitLook.Candidate> = []
+    let skipped: Vec<SplitLook.Skipped> = []
+    for column in table.columns {
+        if column.name == outcome { continue }
+        let feature = column.take(kept)
+        let binned = feature.binned(BUCKET_LIMIT) catch {
+            Error { message, .. } => {
+                skipped.push(SplitLook.Skipped { column: column.name.clone(), reason: message })
+                continue
+            }
+        }
+        let sums = histogram(binned.codes, residuals, weights, binned.value_buckets + 1)
+        let order = match binned.bins {
+            .Cuts(_) => [bucket for bucket in 0..binned.value_buckets],
+            .Levels(_) => order_by_mean_residual(sums, binned.value_buckets),
+        }
+        let .Some(cut) = best_cut(sums, order, min_rows) else {
+            skipped.push(SplitLook.Skipped {
+                column: column.name.clone(),
+                reason: "No question leaves at least $min_rows rows on both sides.",
+            })
+            continue
+        }
+        let first = SplitLook.Side { rows: cut.first.rows, prediction: start + cut.first.mean_residual() }
+        let second = SplitLook.Side { rows: cut.second.rows, prediction: start + cut.second.mean_residual() }
+        let question = question_for(binned.bins, sums, order, cut.first_buckets)
+        let flipped = question is .Flipped(_)
+        candidates.push(SplitLook.Candidate {
+            column: column.name.clone(),
+            question: match move question { .Kept(q) | .Flipped(q) => q },
+            yes: if flipped { second } else { first },
+            no: if flipped { first } else { second },
+            missing: feature.missing,
+            missing_yes: cut.missing_first != flipped,
+            loss: loss - cut.loss_removed / rows.to_f64(),
+        })
+    }
+    candidates.sort_by { a, b => a.loss.cmp(b.loss) }
+    SplitLook { path: path.clone(), outcome: outcome.clone(), rows, dropped: table.rows - rows, start, loss, candidates, skipped }
+}
+
+priv enum Asked { Kept(Question), Flipped(Question) }
+
+priv fn question_for(bins: Bins, sums: [Sums], order: [u64], first_buckets: u64) -> Asked {
+    if first_buckets == order.len() { return .Kept(.Present) }
+    match bins {
+        .Cuts(cuts) => .Kept(.Below(cuts[first_buckets - 1])),
+        .Levels(levels) => {
+            let first = [levels[order[i]].clone() for i in 0..first_buckets if sums[order[i]].rows > 0]
+            let second = [levels[order[i]].clone() for i in first_buckets..order.len() if sums[order[i]].rows > 0]
+            if first.len() <= second.len() { .Kept(.OneOf(first)) } else { .Flipped(.OneOf(second)) }
+        }
+    }
+}

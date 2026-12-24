@@ -4,7 +4,7 @@ A fast, transparent gradient boosted tree library and CLI, written from scratch 
 
 ## Status
 
-Just starting. Blood is an early pre-alpha, and so is silvi. So far silvi can read a CSV file, sort a column into buckets, and show its work at each step. Fitting a model comes next.
+Just starting. Blood is an early pre-alpha, and so is silvi. So far silvi can read a CSV file, sort a column into buckets and find the best first split, showing its work at each step. Fitting a model comes next.
 
 ## Set up
 
@@ -32,6 +32,7 @@ That makes one program, `bin/silvi`. After pulling new changes, run the build li
 bin/silvi --help                                     # the list of commands
 bin/silvi columns data/california_housing.csv        # what silvi reads from a file
 bin/silvi bins data/california_housing.csv median_income --buckets 12   # one column sorted into buckets
+bin/silvi split data/california_housing.csv --outcome median_house_value # the best first question a tree can ask
 ```
 
 `data/california_housing.csv` is the California housing data from the 1990 census: 20,640 districts, with the median house value as the outcome.

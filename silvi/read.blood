@@ -1,6 +1,5 @@
 namespace silvi
 
-/// Read a data file into a Table, choosing the reader by the file's ending.
 pub fn read(path: str) -> Table needs { std.sys.Fs } fails { Error } {
     if path.ends_with(".arrow") || path.ends_with(".parquet") || path.ends_with(".vortex") {
         fail Error {
