@@ -19,54 +19,68 @@ pub struct Predicted {
 }
 
 pub enum Keep {
-    Nothing
+    NoColumns
     All
     Columns(Vec<str>)
 }
 
-pub fn Keep.parse(words: Option<str>) -> Keep {
-    let .Some(listed) = words else { return .Nothing }
-    if listed == "all" { return .All }
-    .Columns([std.text.trim(name).clone() for name in listed.split(",")])
+pub fn Keep.parse(columns: str) -> Keep fails { Error } {
+    if std.text.lower(std.text.trim(columns)) == "all" { return .All }
+    let names: Vec<str> = []
+    for listed in columns.split(",") {
+        let name = std.text.trim(listed)
+        if !name.is_empty() && !names.any({ kept => kept == name }) { names.push(name.clone()) }
+    }
+    if names.is_empty() {
+        fail Error {
+            message: "--keep was given no column names.",
+            advice: "Name columns with commas between them, such as --keep id,age, or keep them all with --keep all.",
+        }
+    }
+    .Columns(names)
+}
+
+priv fn Keep.names(keep: Keep, table: Table) -> Vec<str> fails { Error } {
+    match keep {
+        .NoColumns => [],
+        .All => [column.name.clone() for column in table.columns],
+        .Columns(names) => {
+            for name in names { let _ = table.column(name)? }
+            names.clone()
+        }
+    }
 }
 
 pub fn predict(data_path: str, model_path: str, trees: Option<u64>, save_to: Option<str>, keep: Keep) -> Predicted needs { std.sys.Fs } fails { Error } {
-    let .Some(path) = save_to else {
-        if !(keep is .Nothing) {
-            fail Error {
-                message: "--keep chooses the columns that go into the saved file, but nothing is being saved.",
-                advice: "Add --save and a file name, such as --save predictions.csv.",
-            }
+    if save_to is .None && (keep is .All || keep is .Columns(_)) {
+        fail Error {
+            message: "--keep chooses the columns that go into the saved file, but nothing is being saved.",
+            advice: "Add --save and a file name, such as --save predictions.csv.",
         }
-        let model = Model.read(model_path)?
-        return read_with_text(data_path, model.text_columns())?.predicted(model, trees)?
     }
     let model = Model.read(model_path)?
     let table = read_with_text(data_path, model.text_columns())?
     let predicted = table.predicted(model, trees)?
-    write_text(path, predicted.table_beside(table, keep)?.to_csv())?
+    if save_to is .Some(path) {
+        let names = keep.names(table)?
+        let as_written = if names.is_empty() { Table { rows: table.rows, columns: [] } } else { read_with_text(data_path, names)? }
+        write_text(path, predicted.table_beside(as_written, names)?.to_csv())?
+    }
     predicted
 }
 
-pub fn Predicted.table_beside(predicted: Predicted, table: Table, keep: Keep) -> Table fails { Error } {
+pub fn Predicted.table_beside(predicted: Predicted, as_written: Table, names: [str]) -> Table fails { Error } {
     let saved = predicted.table()
-    let kept: Vec<Column> = match keep {
-        .Nothing => [],
-        .All => table.columns.clone(),
-        .Columns(names) => {
-            let chosen: Vec<Column> = []
-            for name in names { chosen.push(table.column(name)?.to_owned()) }
-            chosen
-        }
-    }
+    let kept: Vec<Column> = []
+    for name in names { kept.push(as_written.column(name)?.to_owned()) }
     if kept.any({ column => column.name == saved.columns[0].name }) {
         fail Error {
             message: "This file already has a column called \"${saved.columns[0].name}\", the name silvi gives the predictions.",
-            advice: "Leave that column out of --keep, or rename it in the file.",
+            advice: "Rename that column in the file, or name the columns to keep and leave it out.",
         }
     }
     kept.append_move(move saved.columns)
-    Table { rows: table.rows, columns: kept }
+    Table { rows: predicted.predictions.len(), columns: kept }
 }
 
 pub fn Table.predicted(table: Table, model: Model, trees: Option<u64>) -> Predicted fails { Error } {

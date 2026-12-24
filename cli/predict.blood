@@ -39,7 +39,7 @@ priv fn predict(file: str, model: str, trees: Option<u64>, save: Option<str>, ke
     }
     if save is .Some(path) {
         out.push(match keep {
-            .Nothing => "Every prediction is saved in $path, one line for each row. To save columns of $file beside them, add: --keep all\n",
+            .NoColumns => "Every prediction is saved in $path, one line for each row. To save columns of $file beside them, add --keep all, or --keep and their names\n",
             .All => "Every prediction is saved in $path, beside all the columns of $file.\n",
             .Columns(names) => "Every prediction is saved in $path, beside ${std.text.join(names, ", ")}.\n",
         })

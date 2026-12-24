@@ -84,7 +84,7 @@ pub enum Command {
         trees: Option<u64>,
         @cli.Command(help: "Save every prediction to a CSV file", value_name: "FILE")
         save: Option<str>,
-        @cli.Command(help: "Columns of FILE to save beside the predictions: names with commas between them, or \"all\"", value_name: "COLUMNS")
+        @cli.Command(help: "Columns of the data file to save beside the predictions, as they are written there: names with commas between them, or \"all\"", value_name: "COLUMNS")
         keep: Option<str>,
     },
     @cli.Command(help: "How fast the kernel is on this machine")
@@ -129,7 +129,7 @@ pub fn run(command: Command) -> str needs { std.sys.Fs, std.sys.Clock, std.tasks
             patience: if patience == 0 { .None } else { .Some(patience) },
             family: if family is .Some(name) { .Some(silvi.Family.parse(name)?) } else { .None }, probability_of: probability_of.clone(),
         }, save)?,
-        .Predict { file, model, trees, save, keep } => predict(file, model, trees, save, silvi.Keep.parse(keep))?,
+        .Predict { file, model, trees, save, keep } => predict(file, model, trees, save, if keep is .Some(columns) { silvi.Keep.parse(columns)? } else { .NoColumns })?,
         .Bench { rows, features, repeats } => bench(rows, features, repeats)?,
     }
 }
