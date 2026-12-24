@@ -1,44 +1,44 @@
 namespace silvi
 
 test "a histogram adds up the rows in each bucket" {
-    let sums = histogram([0, 1, 0, 2], [0, 1, 2, 3], [1.0, 2.0, 3.0, 4.0], [1.0, 1.0, 1.0, 0.5], 3)
+    let sums = histogram([0, 1, 0, 2], [0, 1, 2, 3], [1.0, 2.0, 3.0, 4.0], 3)
     assert sums[0].rows == 2
     assert sums[0].weighted_residual == 4.0
-    assert sums[2].weight == 0.5
-    assert sums[2].weighted_residual == 2.0
+    assert sums[0].weight == 2.0
+    assert sums[2].weighted_residual == 4.0
 }
 
 test "the best cut separates low residuals from high ones" {
-    let sums = histogram([0, 1, 2, 3], [0, 1, 2, 3], [-1.0, -1.0, 1.0, 1.0], [1.0, 1.0, 1.0, 1.0], 5)
+    let sums = histogram([0, 1, 2, 3], [0, 1, 2, 3], [-1.0, -1.0, 1.0, 1.0], 5)
     let .Some(cut) = best_cut(sums, [0, 1, 2, 3], 1) else { assert false; return }
     assert cut.first_buckets == 2
     assert cut.loss_removed == 4.0
 }
 
 test "missing rows go to the side they resemble" {
-    let sums = histogram([0, 0, 1, 1, 2], [0, 1, 2, 3, 4], [-1.0, -1.0, 1.0, 1.0, 1.0], [1.0, 1.0, 1.0, 1.0, 1.0], 3)
+    let sums = histogram([0, 0, 1, 1, 2], [0, 1, 2, 3, 4], [-1.0, -1.0, 1.0, 1.0, 1.0], 3)
     let .Some(cut) = best_cut(sums, [0, 1], 1) else { assert false; return }
     assert cut.missing == .Second
     assert cut.second.rows == 3
 }
 
 test "no cut is allowed that leaves a side too small" {
-    let sums = histogram([0, 1, 1, 1], [0, 1, 2, 3], [-1.0, 1.0, 1.0, 1.0], [1.0, 1.0, 1.0, 1.0], 3)
+    let sums = histogram([0, 1, 1, 1], [0, 1, 2, 3], [-1.0, 1.0, 1.0, 1.0], 3)
     assert best_cut(sums, [0, 1], 2) is .None
 }
 
 test "text buckets are scanned from lowest average residual to highest" {
-    let sums = histogram([0, 1, 2], [0, 1, 2], [5.0, -3.0, 1.0], [1.0, 1.0, 1.0], 4)
+    let sums = histogram([0, 1, 2], [0, 1, 2], [5.0, -3.0, 1.0], 4)
     assert order_by_mean_residual(sums) == [1, 2, 0]
 }
 
 test "text buckets with no rows are left out of the scan" {
-    let sums = histogram([0, 2], [0, 1], [5.0, -3.0], [1.0, 1.0], 4)
+    let sums = histogram([0, 2], [0, 1], [5.0, -3.0], 4)
     assert order_by_mean_residual(sums) == [2, 0]
 }
 
 test "a histogram only counts the rows it is given" {
-    let sums = histogram([0, 1, 0], [0, 1], [1.0, 2.0, 4.0], [1.0, 1.0, 1.0], 2)
+    let sums = histogram([0, 1, 0], [0, 1], [1.0, 2.0], 2)
     assert sums[0].weighted_residual == 1.0
 }
 
@@ -49,9 +49,9 @@ test "dividing rows keeps their order on each side" {
 }
 
 test "a total adds up only the rows it is given" {
-    let sums = total([0, 2], [1.0, 2.0, 4.0], [1.0, 1.0, 0.5])
+    let sums = total(gathered([1.0, 2.0, 4.0], [0, 2]))
     assert sums.rows == 2
-    assert sums.weighted_residual == 3.0
+    assert sums.weighted_residual == 5.0
 }
 
 test "dividing rows that all go one way leaves the other side empty" {
@@ -61,8 +61,8 @@ test "dividing rows that all go one way leaves the other side empty" {
 }
 
 test "a parent's histogram less one child's is the other child's" {
-    let parent = histogram([0, 1, 0, 1], [0, 1, 2, 3], [1.0, 2.0, 3.0, 4.0], [1.0, 1.0, 1.0, 1.0], 2)
-    let child = histogram([0, 1, 0, 1], [0, 1], [1.0, 2.0, 3.0, 4.0], [1.0, 1.0, 1.0, 1.0], 2)
+    let parent = histogram([0, 1, 0, 1], [0, 1, 2, 3], [1.0, 2.0, 3.0, 4.0], 2)
+    let child = histogram([0, 1, 0, 1], [0, 1], [1.0, 2.0], 2)
     let other = parent
     subtract(mut other, child)
     assert other[0].rows == 1

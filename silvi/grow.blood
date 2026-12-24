@@ -26,17 +26,18 @@ pub struct Choice {
     pub bucket_goes_yes: Vec<bool>
 }
 
-pub fn Training.histogram(training: Training, feature: Feature, rows: [u64]) -> Vec<Sums> {
-    histogram(feature.binned.codes, rows, training.residuals, training.weights, feature.binned.value_buckets() + 1)
+pub fn Feature.histogram(feature: Feature, rows: [u32], residuals_of_rows: [f64]) -> Vec<Sums> {
+    histogram(feature.binned.codes, rows, residuals_of_rows, feature.binned.value_buckets() + 1)
 }
 
 priv const WORTH_A_THREAD: u64 = 400000
 
-pub fn Training.histograms(training: Training, rows: [u64]) -> Vec<Vec<Sums>> needs { std.tasks.Tasks } {
+pub fn Training.histograms(training: Training, rows: [u32]) -> Vec<Vec<Sums>> needs { std.tasks.Tasks } {
+    let residuals_of_rows = gathered(training.residuals, rows)
     if rows.len() * training.features.len() < WORTH_A_THREAD {
-        return [training.histogram(feature, rows) for feature in training.features]
+        return [feature.histogram(rows, residuals_of_rows) for feature in training.features]
     }
-    std.tasks.par_map(training.features) { feature => training.histogram(feature, rows) }
+    std.tasks.par_map(training.features) { feature => feature.histogram(rows, residuals_of_rows) }
 }
 
 pub fn Training.choice(training: Training, feature: u64, sums: [Sums], min_rows: u64) -> Option<Choice> requires min_rows >= 1 {
@@ -148,8 +149,8 @@ pub struct Grown {
 pub struct Grown.Leaf {
     pub node: Tree.NodeId
     pub value: f64
-    pub fit_rows: Vec<u64>
-    pub held_out_rows: Vec<u64>
+    pub fit_rows: Vec<u32>
+    pub held_out_rows: Vec<u32>
 }
 
 priv struct Growing {
@@ -160,7 +161,7 @@ priv struct Growing {
 
 pub fn Training.grow(training: Training, max_leaves: u64, min_rows: u64) -> Grown needs { std.tasks.Tasks } requires max_leaves >= 1 && min_rows >= 1 {
     let grown = Grown { tree: Tree { nodes: [] }, leaves: [] }
-    let root_sums = total(training.fit_rows, training.residuals, training.weights)
+    let root_sums = total(gathered(training.residuals, training.fit_rows))
     let root = Grown.Leaf {
         node: grown.tree.add_leaf(root_sums), value: root_sums.mean_residual(),
         fit_rows: training.fit_rows.clone(), held_out_rows: training.held_out_rows.clone(),

@@ -85,8 +85,8 @@ priv fn Training.round(training: Training, trees: u64) -> Fit.Round {
 
 priv fn Training.learn(mut training: Training, leaves: [Grown.Leaf]) {
     for leaf in leaves {
-        for row in leaf.fit_rows { training.residuals[row] -= leaf.value }
-        for row in leaf.held_out_rows { training.residuals[row] -= leaf.value }
+        for row in leaf.fit_rows { training.residuals[row.to_u64()] -= leaf.value }
+        for row in leaf.held_out_rows { training.residuals[row.to_u64()] -= leaf.value }
     }
 }
 

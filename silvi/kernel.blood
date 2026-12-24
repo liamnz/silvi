@@ -22,15 +22,19 @@ pub fn Sums.loss_removed(sums: Sums) -> f64 {
     if sums.weight > 0.0 { sums.weighted_residual * sums.weighted_residual / sums.weight } else { 0.0 }
 }
 
-pub fn histogram(codes: [u8], rows: [u64], residuals: [f64], weights: [f64], buckets: u64) -> Vec<Sums>
-    requires codes.len() == residuals.len() && codes.len() == weights.len() {
+pub fn gathered(values: [f64], rows: [u32]) -> Vec<f64> {
+    [values[row.to_u64()] for row in rows]
+}
+
+pub fn histogram(codes: [u8], rows: [u32], residuals_of_rows: [f64], buckets: u64) -> Vec<Sums>
+    requires rows.len() == residuals_of_rows.len() {
     let sums = Vec.filled(buckets, Sums.none())
-    for row in rows {
-        let bucket = codes[row].to_u64()
+    for at in 0..rows.len() {
+        let bucket = codes[rows[at].to_u64()].to_u64()
         sums[bucket].rows += 1
-        sums[bucket].weight += weights[row]
-        sums[bucket].weighted_residual += weights[row] * residuals[row]
+        sums[bucket].weighted_residual += residuals_of_rows[at]
     }
+    for bucket in 0..buckets { sums[bucket].weight = sums[bucket].rows.to_f64() }
     sums
 }
 
@@ -42,28 +46,24 @@ pub fn subtract(mut whole: [Sums], part: [Sums]) requires whole.len() == part.le
     for bucket in 0..whole.len() { whole[bucket] = whole[bucket].minus(part[bucket]) }
 }
 
-pub fn total(rows: [u64], residuals: [f64], weights: [f64]) -> Sums requires residuals.len() == weights.len() {
-    let sums = Sums.none()
-    for row in rows {
-        sums.rows += 1
-        sums.weight += weights[row]
-        sums.weighted_residual += weights[row] * residuals[row]
-    }
-    sums
+pub fn total(residuals_of_rows: [f64]) -> Sums {
+    let sum = 0.0
+    for residual in residuals_of_rows { sum += residual }
+    Sums { rows: residuals_of_rows.len(), weight: residuals_of_rows.len().to_f64(), weighted_residual: sum }
 }
 
 pub struct Divided {
-    pub yes: Vec<u64>
-    pub no: Vec<u64>
+    pub yes: Vec<u32>
+    pub no: Vec<u32>
 }
 
-pub fn divide(codes: [u8], rows: [u64], bucket_goes_yes: [bool]) -> Divided {
-    let yes: Vec<u64> = Vec.filled(rows.len(), 0)
-    let no: Vec<u64> = Vec.filled(rows.len(), 0)
+pub fn divide(codes: [u8], rows: [u32], bucket_goes_yes: [bool]) -> Divided {
+    let yes: Vec<u32> = Vec.filled(rows.len(), 0)
+    let no: Vec<u32> = Vec.filled(rows.len(), 0)
     let yes_count: u64 = 0
     let no_count: u64 = 0
     for row in rows {
-        let goes_yes: u64 = if bucket_goes_yes[codes[row].to_u64()] { 1 } else { 0 }
+        let goes_yes: u64 = if bucket_goes_yes[codes[row.to_u64()].to_u64()] { 1 } else { 0 }
         yes[yes_count] = row
         no[no_count] = row
         yes_count += goes_yes

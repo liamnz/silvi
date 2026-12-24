@@ -23,11 +23,10 @@ pub struct Skipped {
 pub struct Training {
     pub outcome: str
     pub without_outcome: u64
-    pub fit_rows: Vec<u64>
-    pub held_out_rows: Vec<u64>
+    pub fit_rows: Vec<u32>
+    pub held_out_rows: Vec<u32>
     pub start: f64
     pub residuals: Vec<f64>
-    pub weights: Vec<f64>
     pub features: Vec<Feature>
     pub skipped: Vec<Skipped>
 }
@@ -53,8 +52,14 @@ pub fn Table.training(table: Table, outcome: str, held_out: Option<HeldOut>) -> 
     } else {
         Vec.filled(outcomes.len(), false)
     }
+    if outcomes.len() > std.u32.MAX.to_u64() {
+        fail Error {
+            message: "This file has ${outcomes.len()} rows with an outcome, and silvi can fit at most ${std.u32.MAX}.",
+            advice: "Fit on a sample of the rows.",
+        }
+    }
     let fit_rows = [row for row in 0..outcomes.len() if !is_held_out[row]]
-    let held_out_rows = [row for row in 0..outcomes.len() if is_held_out[row]]
+    let held_out_rows = [row.to_u32() for row in 0..outcomes.len() if is_held_out[row]]
     if fit_rows.is_empty() {
         fail Error {
             message: "Every one of the ${outcomes.len()} rows was held out, so none is left to learn from.",
@@ -79,8 +84,9 @@ pub fn Table.training(table: Table, outcome: str, held_out: Option<HeldOut>) -> 
         features.push(Feature { name: column.name.clone(), binned: Binned { bins, codes } })
     }
     Training {
-        outcome: outcome.clone(), without_outcome: table.rows - with_outcome.len(), fit_rows, held_out_rows, start,
-        weights: Vec.filled(residuals.len(), 1.0), residuals, features, skipped,
+        outcome: outcome.clone(), without_outcome: table.rows - with_outcome.len(),
+        fit_rows: [row.to_u32() for row in fit_rows], held_out_rows, start,
+        residuals, features, skipped,
     }
 }
 
@@ -92,9 +98,9 @@ pub fn Training.held_out_loss(training: Training) -> Option<f64> {
     if training.held_out_rows.is_empty() { .None } else { .Some(mean_squared(training.residuals, training.held_out_rows)) }
 }
 
-priv fn mean_squared(residuals: [f64], rows: [u64]) -> f64 requires rows.len() >= 1 {
+priv fn mean_squared(residuals: [f64], rows: [u32]) -> f64 requires rows.len() >= 1 {
     let sum = 0.0
-    for row in rows { sum += residuals[row] * residuals[row] }
+    for row in rows { sum += residuals[row.to_u64()] * residuals[row.to_u64()] }
     sum / rows.len().to_f64()
 }
 
