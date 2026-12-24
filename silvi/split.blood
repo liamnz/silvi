@@ -15,8 +15,8 @@ pub struct SplitLook.Candidate {
     pub question: Question
     pub yes: SplitLook.Side
     pub no: SplitLook.Side
-    pub missing: u64
-    pub missing_yes: bool
+    pub missing_rows: u64
+    pub missing_go: Side
     pub loss: f64
 }
 
@@ -30,7 +30,7 @@ pub fn split(path: str, outcome: str, min_rows: u64) -> SplitLook needs { std.sy
 }
 
 pub fn Table.split_look(table: Table, outcome: str, min_rows: u64) -> SplitLook fails { Error } {
-    require_min_rows(min_rows)?
+    validate_min_rows(min_rows)?
     let training = table.training(outcome)?
     let rows = training.all_rows()
     let candidates: Vec<SplitLook.Candidate> = []
@@ -43,9 +43,9 @@ pub fn Table.split_look(table: Table, outcome: str, min_rows: u64) -> SplitLook 
                 question: choice.question,
                 yes: SplitLook.Side { rows: choice.yes.rows, prediction: training.start + choice.yes.mean_residual() },
                 no: SplitLook.Side { rows: choice.no.rows, prediction: training.start + choice.no.mean_residual() },
-                missing: choice.missing,
-                missing_yes: choice.missing_yes,
-                loss: training.loss - choice.loss_removed / training.rows.to_f64(),
+                missing_rows: choice.missing_rows,
+                missing_go: choice.missing_go,
+                loss: std.num.max(training.loss - choice.loss_removed, 0.0),
             })
         } else {
             without_cut.push(Skipped { column, reason: .NoAllowedCut })

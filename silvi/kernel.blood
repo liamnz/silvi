@@ -34,6 +34,16 @@ pub fn histogram(codes: [u8], rows: [u64], residuals: [f64], weights: [f64], buc
     sums
 }
 
+pub fn total(rows: [u64], residuals: [f64], weights: [f64]) -> Sums {
+    let sums = Sums.none()
+    for row in rows {
+        sums.rows += 1
+        sums.weight += weights[row]
+        sums.weighted_residual += weights[row] * residuals[row]
+    }
+    sums
+}
+
 pub struct Divided {
     pub yes: Vec<u64>
     pub no: Vec<u64>
@@ -47,9 +57,11 @@ pub fn divide(codes: [u8], rows: [u64], bucket_goes_yes: [bool]) -> Divided {
     divided
 }
 
+@derive(Copy, Eq) pub enum Half { First, Second }
+
 pub struct Cut {
     pub first_buckets: u64
-    pub missing_first: bool
+    pub missing: Half
     pub first: Sums
     pub second: Sums
     pub loss_removed: f64
@@ -64,14 +76,14 @@ pub fn best_cut(histogram: [Sums], order: [u64], min_rows: u64) -> Option<Cut>
     let below = Sums.none()
     for first_buckets in 1..=order.len() {
         below = below.plus(histogram[order[first_buckets - 1]])
-        for missing_first in [false, true] {
-            if missing_first && missing.rows == 0 { continue }
-            let first = if missing_first { below.plus(missing) } else { below }
+        for half in [Half.Second, Half.First] {
+            if half == .First && missing.rows == 0 { continue }
+            let first = if half == .First { below.plus(missing) } else { below }
             let second = Sums { rows: total.rows - first.rows, weight: total.weight - first.weight, weighted_residual: total.weighted_residual - first.weighted_residual }
             if first.rows < min_rows || second.rows < min_rows { continue }
             let loss_removed = first.loss_removed() + second.loss_removed() - total.loss_removed()
             if loss_removed > (if best is .Some(cut) { cut.loss_removed } else { 0.0 }) {
-                best = .Some(Cut { first_buckets, missing_first, first, second, loss_removed })
+                best = .Some(Cut { first_buckets, missing: half, first, second, loss_removed })
             }
         }
     }

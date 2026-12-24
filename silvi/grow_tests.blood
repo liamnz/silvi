@@ -16,16 +16,16 @@ test "a tree stops when no question removes any loss" {
 
 test "the first split is the one that removes the most loss" {
     let tree = grown(STEPS, 2)?
-    let .Split { question, grown, .. } = tree.nodes[0] else { fail NotFound {} }
-    let .Below(cut) = question else { fail NotFound {} }
+    let .Split { question, grown, .. } = tree.node(Tree.root()) else { assert false; return }
+    let .Below(cut) = question else { assert false; return }
     assert cut == 4.5
     assert grown == 1
 }
 
 test "leaf-wise growth splits the leaf with the most to gain next" {
     let tree = grown(STEPS, 3)?
-    let .Split { yes, .. } = tree.nodes[0] else { fail NotFound {} }
-    assert tree.nodes[yes] is .Split { .. }
+    let .Split { yes, .. } = tree.node(Tree.root()) else { assert false; return }
+    assert tree.node(yes) is .Split { .. }
 }
 
 test "a fully grown tree removes all the loss it can" {
@@ -35,8 +35,13 @@ test "a fully grown tree removes all the loss it can" {
 
 test "a leaf's value is its rows' average working residual" {
     let tree = grown("x,y\n1,0\n2,0\n3,10\n4,10\n", 2)?
-    let .Split { no, .. } = tree.nodes[0] else { fail NotFound {} }
-    let .Leaf { value, rows } = tree.nodes[no] else { fail NotFound {} }
+    let .Split { no, .. } = tree.node(Tree.root()) else { assert false; return }
+    let .Leaf { value, rows } = tree.node(no) else { assert false; return }
     assert value == 5.0
     assert rows == 2
+}
+
+test "a constant outcome grows no splits" {
+    let look = Table.parse_csv("x,y\n1,5\n2,5\n3,5\n")?.tree_look("y", 31, 1)?
+    assert look.tree.leaves() == 1
 }

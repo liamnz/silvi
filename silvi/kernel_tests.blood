@@ -10,15 +10,15 @@ test "a histogram adds up the rows in each bucket" {
 
 test "the best cut separates low residuals from high ones" {
     let sums = histogram([0, 1, 2, 3], [0, 1, 2, 3], [-1.0, -1.0, 1.0, 1.0], [1.0, 1.0, 1.0, 1.0], 5)
-    let .Some(cut) = best_cut(sums, [0, 1, 2, 3], 1) else { fail NotFound {} }
+    let .Some(cut) = best_cut(sums, [0, 1, 2, 3], 1) else { assert false; return }
     assert cut.first_buckets == 2
     assert cut.loss_removed == 4.0
 }
 
 test "missing rows go to the side they resemble" {
     let sums = histogram([0, 0, 1, 1, 2], [0, 1, 2, 3, 4], [-1.0, -1.0, 1.0, 1.0, 1.0], [1.0, 1.0, 1.0, 1.0, 1.0], 3)
-    let .Some(cut) = best_cut(sums, [0, 1], 1) else { fail NotFound {} }
-    assert !cut.missing_first
+    let .Some(cut) = best_cut(sums, [0, 1], 1) else { assert false; return }
+    assert cut.missing == .Second
     assert cut.second.rows == 3
 }
 
@@ -46,4 +46,10 @@ test "dividing rows keeps their order on each side" {
     let divided = divide([0, 1, 2, 1, 0], [0, 1, 2, 3, 4], [true, false, true])
     assert divided.yes == [0, 2, 4]
     assert divided.no == [1, 3]
+}
+
+test "a total adds up only the rows it is given" {
+    let sums = total([0, 2], [1.0, 2.0, 4.0], [1.0, 1.0, 0.5])
+    assert sums.rows == 2
+    assert sums.weighted_residual == 3.0
 }

@@ -13,7 +13,7 @@ test "few distinct values each get their own bucket" {
 
 test "cuts sit half way between neighbouring values" {
     let binned = number_column([1.0, 2.0, 4.0]).binned(255)?
-    let .Cuts(cuts) = binned.bins else { fail NotFound {} }
+    let .Cuts(cuts) = binned.bins else { assert false; return }
     assert cuts == [1.5, 3.0]
 }
 

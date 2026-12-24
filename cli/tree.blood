@@ -11,7 +11,12 @@ priv fn tree(file: str, outcome: str, leaves: u64, min_rows: u64) -> str needs {
     out.push("${count(look.rows)} rows")
     if look.without_outcome > 0 { out.push(", after leaving out ${count(look.without_outcome)} with no outcome") }
     out.push("\n\n")
-    draw(mut out, look, 0, "")
+    if look.tree.leaves() == 1 {
+        out.push("No question about any column removes any loss, so the tree is a single leaf.\n")
+        draw(mut out, look, silvi.Tree.root(), "")
+        return out
+    }
+    draw(mut out, look, silvi.Tree.root(), "")
     out.push("\n")
     for skipped in look.skipped {
         out.push("${skipped.column} was ${why_skipped(skipped.reason, min_rows)}.\n")
@@ -23,15 +28,13 @@ priv fn tree(file: str, outcome: str, leaves: u64, min_rows: u64) -> str needs {
     out
 }
 
-priv fn draw(mut out: str, look: silvi.TreeLook, at: u64, indent: str) {
-    match look.tree.nodes[at] {
-        .Leaf { rows, value } => out.push("predict ${number(look.start + value)} for ${count(rows)} rows\n"),
-        .Split { column, question, missing, missing_yes, loss_removed, grown, yes, no, .. } => {
-            let share = loss_removed / look.rows.to_f64() / look.loss
-            out.push("[$grown] $column ${short(question)}?  removes ${percent(share)} of the loss")
-            if missing > 0 {
-                let side = if missing_yes { "yes" } else { "no" }
-                out.push(", ${count(missing)} rows with no value go to $side")
+priv fn draw(mut out: str, look: silvi.TreeLook, at: silvi.Tree.NodeId, indent: str) {
+    match look.tree.node(at) {
+        .Leaf { rows, value } => out.push("predict ${number(look.start + value)} for ${silvi_cli.rows(rows)}\n"),
+        .Split { column, question, missing_rows, missing_go, loss_removed, grown, yes, no, .. } => {
+            out.push("[$grown] $column ${short(question)}?  removes ${percent(loss_removed / look.loss)} of the loss")
+            if missing_rows > 0 {
+                out.push(", ${count(missing_rows)} with no value go to ${missing_go.name()}")
             }
             out.push("\n$indent├─ yes  ")
             draw(mut out, look, yes, "$indent│       ")

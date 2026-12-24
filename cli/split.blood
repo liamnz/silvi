@@ -24,9 +24,8 @@ priv fn split(file: str, outcome: str, min_rows: u64) -> str needs { std.sys.Fs,
     out.push("  ${full(best.column, best.question)}?\n")
     out.push("  ├─ yes  ${right(count(best.yes.rows), rows_width)} rows  predict ${number(best.yes.prediction)}\n")
     out.push("  └─ no   ${right(count(best.no.rows), rows_width)} rows  predict ${number(best.no.prediction)}\n\n")
-    if best.missing > 0 {
-        let side = if best.missing_yes { "yes" } else { "no" }
-        out.push("The ${count(best.missing)} rows with no ${best.column} go to \"$side\", the side they resemble more.\n")
+    if best.missing_rows > 0 {
+        out.push("The ${count(best.missing_rows)} rows with no ${best.column} go to \"${best.missing_go.name()}\", the side they resemble more.\n")
     }
     out.push("Now the typical miss is ${number(after)}, down ${percent(1.0 - after / before)}.\n\n")
 

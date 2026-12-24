@@ -50,10 +50,13 @@ pub fn Table.training(table: Table, outcome: str) -> Training fails { Error } {
     let skipped: Vec<Skipped> = []
     for column in table.columns {
         if column.name == outcome { continue }
-        match try column.at_rows(with_outcome).binned(BUCKET_LIMIT) {
-            .Ok(binned) => features.push(Feature { name: column.name.clone(), binned }),
-            .Err(TooManyLevels { levels, limit }) => skipped.push(Skipped { column: column.name.clone(), reason: .TooManyLevels { levels, limit } }),
+        let binned = column.at_rows(with_outcome).binned(BUCKET_LIMIT) catch {
+            TooManyLevels { levels, limit } => {
+                skipped.push(Skipped { column: column.name.clone(), reason: .TooManyLevels { levels, limit } })
+                continue
+            }
         }
+        features.push(Feature { name: column.name.clone(), binned })
     }
     Training {
         outcome: outcome.clone(), rows, without_outcome: table.rows - rows, start, loss,
@@ -65,7 +68,7 @@ pub fn Training.all_rows(training: Training) -> Vec<u64> {
     [row for row in 0..training.rows]
 }
 
-pub fn require_min_rows(min_rows: u64) -> () fails { Error } {
+pub fn validate_min_rows(min_rows: u64) fails { Error } {
     if min_rows == 0 {
         fail Error {
             message: "The fewest rows on each side of a split must be at least 1.",

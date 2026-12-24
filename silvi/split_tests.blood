@@ -21,13 +21,13 @@ test "the first split is the question that removes the most loss" {
 
 test "a number column is cut half way between two values" {
     let found = best("x,y\n1,10\n2,10\n3,20\n4,20\n", 1)?
-    let .Below(cut) = found.question else { fail NotFound {} }
+    let .Below(cut) = found.question else { assert false; return }
     assert cut == 2.5
 }
 
 test "a text column's question names the smaller group" {
     let found = best("town,y\na,1\nb,9\nc,1\na,1\nb,9\nc,1\n", 1)?
-    let .OneOf(towns) = found.question else { fail NotFound {} }
+    let .OneOf(towns) = found.question else { assert false; return }
     assert towns == ["b"]
     assert found.yes.prediction == 9.0
 }
@@ -40,8 +40,8 @@ test "rows with no outcome are left out" {
 
 test "rows missing a value are sent to the side they resemble" {
     let found = best("x,y\n1,1\n1,1\n2,9\n2,9\n,9\n", 1)?
-    assert found.missing == 1
-    assert !found.missing_yes
+    assert found.missing_rows == 1
+    assert found.missing_go == .No
     assert found.no.rows == 3
 }
 

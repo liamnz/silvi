@@ -6,13 +6,22 @@ pub enum Question {
     Present
 }
 
+@derive(Copy, Eq) pub enum Side { Yes, No }
+
+pub fn Side.name(side: Side) -> str {
+    match side {
+        .Yes => "yes",
+        .No => "no",
+    }
+}
+
 pub struct Choice {
     pub feature: u64
     pub question: Question
     pub yes: Sums
     pub no: Sums
-    pub missing: u64
-    pub missing_yes: bool
+    pub missing_rows: u64
+    pub missing_go: Side
     pub loss_removed: f64
     pub bucket_goes_yes: Vec<bool>
 }
@@ -20,33 +29,34 @@ pub struct Choice {
 pub fn Training.choice(training: Training, feature: u64, rows: [u64], min_rows: u64) -> Option<Choice> requires min_rows >= 1 {
     let binned = training.features[feature].binned
     let sums = histogram(binned.codes, rows, training.residuals, training.weights, binned.value_buckets() + 1)
+    let missing_bucket = sums.len() - 1
     let order = match binned.bins {
-        .Cuts(_) => [bucket for bucket in 0..binned.value_buckets()],
+        .Cuts(_) => [bucket for bucket in 0..missing_bucket],
         .Levels(_) => order_by_mean_residual(sums),
     }
     let cut = best_cut(sums, order, min_rows)?
-    let first = order[0..cut.first_buckets]
-    let second = order[cut.first_buckets..order.len()]
-    let yes_is_second = binned.bins is .Levels(_) && second.len() > 0 && second.len() < first.len()
-    let yes_buckets = if yes_is_second { second } else { first }
+    let first = order[..cut.first_buckets]
+    let second = order[cut.first_buckets..]
+    let yes_half: Half = if binned.bins is .Levels(_) && second.len() > 0 && second.len() < first.len() { .Second } else { .First }
+    let yes_buckets = if yes_half == .First { first } else { second }
     let question: Question = if second.is_empty() { .Present } else {
         match binned.bins {
             .Cuts(cuts) => .Below(cuts[cut.first_buckets - 1]),
             .Levels(levels) => .OneOf([levels[bucket].clone() for bucket in yes_buckets]),
         }
     }
-    let missing_yes = cut.missing_first != yes_is_second
+    let missing_go: Side = if cut.missing == yes_half { .Yes } else { .No }
     let bucket_goes_yes = Vec.filled(sums.len(), false)
     for bucket in yes_buckets { bucket_goes_yes[bucket] = true }
-    bucket_goes_yes[sums.len() - 1] = missing_yes
+    bucket_goes_yes[missing_bucket] = missing_go == .Yes
     .Some(Choice {
         feature,
         question,
-        yes: if yes_is_second { cut.second } else { cut.first },
-        no: if yes_is_second { cut.first } else { cut.second },
-        missing: sums[sums.len() - 1].rows,
-        missing_yes,
-        loss_removed: cut.loss_removed,
+        yes: if yes_half == .First { cut.first } else { cut.second },
+        no: if yes_half == .First { cut.second } else { cut.first },
+        missing_rows: sums[missing_bucket].rows,
+        missing_go,
+        loss_removed: cut.loss_removed / training.rows.to_f64(),
         bucket_goes_yes,
     })
 }
@@ -66,68 +76,34 @@ pub struct Tree {
     pub nodes: Vec<Tree.Node>
 }
 
+@derive(Copy, Eq) pub struct Tree.NodeId { priv raw: u32 }
+
 pub enum Tree.Node {
     Leaf { rows: u64, value: f64 }
     Split {
         column: str
         question: Question
         rows: u64
-        missing: u64
-        missing_yes: bool
+        missing_rows: u64
+        missing_go: Side
         loss_removed: f64
         grown: u64
-        yes: u64
-        no: u64
+        yes: Tree.NodeId
+        no: Tree.NodeId
     }
 }
 
-priv struct Growing {
-    node: u64
-    rows: Vec<u64>
-    choice: Option<Choice>
+pub fn Tree.root() -> Tree.NodeId {
+    Tree.NodeId { raw: 0 }
 }
 
-pub fn Training.grow(training: Training, max_leaves: u64, min_rows: u64) -> Tree requires max_leaves >= 1 && min_rows >= 1 {
-    let rows = training.all_rows()
-    let root = histogram(Vec.filled(training.rows, 0u8), rows, training.residuals, training.weights, 1)[0]
-    let nodes: Vec<Tree.Node> = [.Leaf { rows: root.rows, value: root.mean_residual() }]
-    let growing: Vec<Growing> = [Growing { node: 0, choice: training.best_choice(rows, min_rows), rows }]
-    let grown: u64 = 0
-    while growing.len() < max_leaves {
-        let .Some(at) = most_promising(growing) else { break }
-        let .Ok(leaf) = try growing.swap_remove(at) else { break }
-        let .Some(choice) = leaf.choice else { break }
-        let divided = divide(training.features[choice.feature].binned.codes, leaf.rows, choice.bucket_goes_yes)
-        grown += 1
-        nodes[leaf.node] = .Split {
-            column: training.features[choice.feature].name.clone(),
-            question: choice.question,
-            rows: choice.yes.rows + choice.no.rows,
-            missing: choice.missing,
-            missing_yes: choice.missing_yes,
-            loss_removed: choice.loss_removed,
-            grown,
-            yes: nodes.len(),
-            no: nodes.len() + 1,
-        }
-        nodes.push(.Leaf { rows: choice.yes.rows, value: choice.yes.mean_residual() })
-        nodes.push(.Leaf { rows: choice.no.rows, value: choice.no.mean_residual() })
-        growing.push(Growing { node: nodes.len() - 2, choice: training.best_choice(divided.yes, min_rows), rows: divided.yes })
-        growing.push(Growing { node: nodes.len() - 1, choice: training.best_choice(divided.no, min_rows), rows: divided.no })
-    }
-    Tree { nodes }
+pub fn Tree.node(tree: Tree, id: Tree.NodeId) -> view Tree.Node {
+    tree.nodes[id.raw.to_u64()]
 }
 
-priv fn most_promising(growing: [Growing]) -> Option<u64> {
-    let best: Option<u64> = .None
-    let most = 0.0
-    for at in 0..growing.len() {
-        if growing[at].choice is .Some(choice) && choice.loss_removed > most {
-            best = .Some(at)
-            most = choice.loss_removed
-        }
-    }
-    best
+priv fn Tree.add_leaf(mut tree: Tree, sums: Sums) -> Tree.NodeId {
+    tree.nodes.push(.Leaf { rows: sums.rows, value: sums.mean_residual() })
+    Tree.NodeId { raw: (tree.nodes.len() - 1).to_u32() }
 }
 
 pub fn Tree.loss_removed(tree: Tree) -> f64 {
@@ -136,6 +112,57 @@ pub fn Tree.loss_removed(tree: Tree) -> f64 {
 
 pub fn Tree.leaves(tree: Tree) -> u64 {
     tree.nodes.count { node => node is .Leaf { .. } }
+}
+
+priv struct Growing {
+    node: Tree.NodeId
+    rows: Vec<u64>
+    choice: Choice
+}
+
+pub fn Training.grow(training: Training, max_leaves: u64, min_rows: u64) -> Tree requires max_leaves >= 1 && min_rows >= 1 {
+    let rows = training.all_rows()
+    let tree = Tree { nodes: [] }
+    let root = tree.add_leaf(total(rows, training.residuals, training.weights))
+    let growing: Vec<Growing> = []
+    training.consider(mut growing, root, move rows, min_rows)
+    let leaves: u64 = 1
+    while leaves < max_leaves {
+        let .Some(leaf) = take_most_promising(mut growing) else { break }
+        let choice = leaf.choice
+        let divided = divide(training.features[choice.feature].binned.codes, leaf.rows, choice.bucket_goes_yes)
+        let yes = tree.add_leaf(choice.yes)
+        let no = tree.add_leaf(choice.no)
+        tree.nodes[leaf.node.raw.to_u64()] = .Split {
+            column: training.features[choice.feature].name.clone(),
+            question: choice.question,
+            rows: choice.yes.rows + choice.no.rows,
+            missing_rows: choice.missing_rows,
+            missing_go: choice.missing_go,
+            loss_removed: choice.loss_removed,
+            grown: leaves,
+            yes,
+            no,
+        }
+        training.consider(mut growing, yes, move divided.yes, min_rows)
+        training.consider(mut growing, no, move divided.no, min_rows)
+        leaves += 1
+    }
+    tree
+}
+
+priv fn Training.consider(training: Training, mut growing: Vec<Growing>, node: Tree.NodeId, move rows: Vec<u64>, min_rows: u64) {
+    if move training.best_choice(rows, min_rows) is .Some(choice) {
+        growing.push(Growing { node, rows, choice })
+    }
+}
+
+priv fn take_most_promising(mut growing: Vec<Growing>) -> Option<Growing> {
+    let best: u64 = 0
+    for at in 1..growing.len() {
+        if growing[at].choice.loss_removed > growing[best].choice.loss_removed { best = at }
+    }
+    (try growing.swap_remove(best)).ok()
 }
 
 pub struct TreeLook {
@@ -154,7 +181,7 @@ pub fn tree(path: str, outcome: str, max_leaves: u64, min_rows: u64) -> TreeLook
 }
 
 pub fn Table.tree_look(table: Table, outcome: str, max_leaves: u64, min_rows: u64) -> TreeLook fails { Error } {
-    require_min_rows(min_rows)?
+    validate_min_rows(min_rows)?
     if max_leaves < 2 {
         fail Error {
             message: "A tree needs at least 2 leaves, but the most allowed was $max_leaves.",
@@ -166,7 +193,7 @@ pub fn Table.tree_look(table: Table, outcome: str, max_leaves: u64, min_rows: u6
     TreeLook {
         outcome: training.outcome, rows: training.rows, without_outcome: training.without_outcome,
         start: training.start, loss: training.loss,
-        loss_after: training.loss - tree.loss_removed() / training.rows.to_f64(),
+        loss_after: std.num.max(training.loss - tree.loss_removed(), 0.0),
         tree, skipped: training.skipped,
     }
 }
