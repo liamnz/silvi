@@ -64,7 +64,7 @@ pub fn total(leaf_residuals: [f64]) -> Sums {
     Sums { rows: leaf_residuals.len(), weight: leaf_residuals.len().to_f64(), weighted_residual: sum }
 }
 
-pub const SHARE_ROWS: u64 = 16384
+pub const SHARE_ROWS: u64 = 65536
 
 @derive(Copy) pub struct Share {
     pub from: u64
@@ -73,7 +73,7 @@ pub const SHARE_ROWS: u64 = 16384
 
 pub fn shares(rows: u64) -> Vec<Share> {
     let count = std.num.max((rows + SHARE_ROWS - 1) / SHARE_ROWS, 1)
-    [Share { from: share * SHARE_ROWS, to: std.num.min((share + 1) * SHARE_ROWS, rows) } for share in 0..count]
+    [Share { from: rows * share / count, to: rows * (share + 1) / count } for share in 0..count]
 }
 
 pub struct Divided {

@@ -70,11 +70,12 @@ test "a parent's histogram less one child's is the other child's" {
     assert other[1].weighted_residual == 4.0
 }
 
-test "shares cover every row once, in order" {
+test "shares cover every row once, in order, and are about the same size" {
     let cover = shares(SHARE_ROWS * 2 + 5)
     assert cover.len() == 3
-    assert cover[0].from == 0 && cover[0].to == SHARE_ROWS
-    assert cover[1].from == SHARE_ROWS && cover[2].to == SHARE_ROWS * 2 + 5
+    assert cover[0].from == 0 && cover[2].to == SHARE_ROWS * 2 + 5
+    assert cover[0].to == cover[1].from && cover[1].to == cover[2].from
+    assert cover[0].to - cover[0].from <= SHARE_ROWS && cover[2].to - cover[2].from > SHARE_ROWS / 2
     assert shares(0).len() == 1
     assert shares(SHARE_ROWS).len() == 1
 }
