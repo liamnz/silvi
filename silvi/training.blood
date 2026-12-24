@@ -31,7 +31,7 @@ pub struct Training {
     pub skipped: Vec<Skipped>
 }
 
-pub fn Table.training(table: Table, outcome: str, held_out: Option<HeldOut>) -> Training fails { Error } {
+pub fn Table.training(table: Table, outcome: str, held_out: Option<HeldOut>) -> Training needs { std.tasks.Tasks } fails { Error } {
     let .Numbers(every_outcome) = table.column(outcome)?.values else {
         fail Error {
             message: "The outcome column \"$outcome\" holds text.",
@@ -71,23 +71,26 @@ pub fn Table.training(table: Table, outcome: str, held_out: Option<HeldOut>) -> 
 
     let features: Vec<Feature> = []
     let skipped: Vec<Skipped> = []
-    for column in table.columns {
-        if column.name == outcome { continue }
-        let usable = column.at_rows(with_outcome)
-        let bins = usable.at_rows(fit_rows).bins(BUCKET_LIMIT) catch {
-            TooManyLevels { levels, limit } => {
-                skipped.push(Skipped { column: column.name.clone(), reason: .TooManyLevels { levels, limit } })
-                continue
-            }
+    let candidates = [at for at in 0..table.columns.len() if table.columns[at].name != outcome]
+    let bucketed = std.tasks.par_map(candidates) { at => try table.columns[at].at_rows(with_outcome).feature(fit_rows) }
+    for made in move bucketed {
+        match made {
+            .Ok(feature) => features.push(feature),
+            .Err(unusable) => skipped.push(unusable),
         }
-        let codes = bins.codes(usable)
-        features.push(Feature { name: column.name.clone(), binned: Binned { bins, codes } })
     }
     Training {
         outcome: outcome.clone(), without_outcome: table.rows - with_outcome.len(),
         fit_rows: [row.to_u32() for row in fit_rows], held_out_rows, start,
         residuals, features, skipped,
     }
+}
+
+priv fn Column.feature(usable: Column, fit_rows: [u64]) -> Feature fails { Skipped } {
+    let bins = usable.at_rows(fit_rows).bins(BUCKET_LIMIT) catch {
+        TooManyLevels { levels, limit } => fail Skipped { column: usable.name.clone(), reason: .TooManyLevels { levels, limit } },
+    }
+    Feature { name: usable.name.clone(), binned: Binned { codes: bins.codes(usable), bins } }
 }
 
 pub fn Training.loss(training: Training) -> f64 {
