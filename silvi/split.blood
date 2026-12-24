@@ -1,11 +1,5 @@
 namespace silvi
 
-pub enum Question {
-    Below(f64)
-    OneOf(Vec<str>)
-    Present
-}
-
 pub struct SplitLook {
     pub outcome: str
     pub rows: u64
@@ -13,7 +7,7 @@ pub struct SplitLook {
     pub start: f64
     pub loss: f64
     pub candidates: Vec<SplitLook.Candidate>
-    pub skipped: Vec<SplitLook.Skipped>
+    pub skipped: Vec<Skipped>
 }
 
 pub struct SplitLook.Candidate {
@@ -31,101 +25,37 @@ pub struct SplitLook.Candidate {
     pub prediction: f64
 }
 
-pub struct SplitLook.Skipped {
-    pub column: str
-    pub reason: SplitLook.Reason
-}
-
-@derive(Copy) pub enum SplitLook.Reason {
-    TooManyLevels { levels: u64, limit: u64 }
-    NoAllowedCut
-}
-
 pub fn split(path: str, outcome: str, min_rows: u64) -> SplitLook needs { std.sys.Fs } fails { Error } {
     read(path)?.split_look(outcome, min_rows)?
 }
 
 pub fn Table.split_look(table: Table, outcome: str, min_rows: u64) -> SplitLook fails { Error } {
-    if min_rows == 0 {
-        fail Error {
-            message: "The fewest rows on each side of a split must be at least 1.",
-            advice: "A split has to leave some rows on both sides. The usual setting is 20.",
-        }
-    }
-    let .Numbers(outcomes) = table.column(outcome)?.values else {
-        fail Error {
-            message: "The outcome column \"$outcome\" holds text.",
-            advice: "For now silvi can only predict a number. Estimating probabilities comes with \"silvi fit\".",
-        }
-    }
-    let with_outcome = [row for row in 0..table.rows if !std.f64.is_nan(outcomes[row])]
-    if with_outcome.is_empty() {
-        fail Error {
-            message: "No row has a value for the outcome, \"$outcome\".",
-            advice: "Choose an outcome column that has values.",
-        }
-    }
-    let rows = with_outcome.len()
-    let start = with_outcome.fold(0.0) { sum, row => sum + outcomes[row] } / rows.to_f64()
-    let residuals = [outcomes[row] - start for row in with_outcome]
-    let weights: Vec<f64> = Vec.filled(rows, 1.0)
-    let loss = residuals.fold(0.0) { sum, residual => sum + residual * residual } / rows.to_f64()
-
+    require_min_rows(min_rows)?
+    let training = table.training(outcome)?
+    let rows = training.all_rows()
     let candidates: Vec<SplitLook.Candidate> = []
-    let skipped: Vec<SplitLook.Skipped> = []
-    for column in table.columns {
-        if column.name == outcome { continue }
-        match try column.at_rows(with_outcome).best_question(residuals, weights, min_rows) {
-            .Ok(best) => candidates.push(SplitLook.Candidate {
-                column: column.name.clone(),
-                yes: SplitLook.Side { rows: best.yes.rows, prediction: start + best.yes.mean_residual() },
-                no: SplitLook.Side { rows: best.no.rows, prediction: start + best.no.mean_residual() },
-                missing: best.missing,
-                missing_yes: best.missing_yes,
-                loss: loss - best.loss_removed / rows.to_f64(),
-                question: best.question,
-            }),
-            .Err(reason) => skipped.push(SplitLook.Skipped { column: column.name.clone(), reason }),
+    let without_cut: Vec<Skipped> = []
+    for feature in 0..training.features.len() {
+        let column = training.features[feature].name.clone()
+        if move training.choice(feature, rows, min_rows) is .Some(choice) {
+            candidates.push(SplitLook.Candidate {
+                column,
+                question: choice.question,
+                yes: SplitLook.Side { rows: choice.yes.rows, prediction: training.start + choice.yes.mean_residual() },
+                no: SplitLook.Side { rows: choice.no.rows, prediction: training.start + choice.no.mean_residual() },
+                missing: choice.missing,
+                missing_yes: choice.missing_yes,
+                loss: training.loss - choice.loss_removed / training.rows.to_f64(),
+            })
+        } else {
+            without_cut.push(Skipped { column, reason: .NoAllowedCut })
         }
     }
     candidates.sort_by { a, b => a.loss.cmp(b.loss) }
-    SplitLook { outcome: outcome.clone(), rows, without_outcome: table.rows - rows, start, loss, candidates, skipped }
-}
-
-priv struct BestQuestion {
-    question: Question
-    yes: Sums
-    no: Sums
-    missing: u64
-    missing_yes: bool
-    loss_removed: f64
-}
-
-priv fn Column.best_question(feature: Column, residuals: [f64], weights: [f64], min_rows: u64) -> BestQuestion fails { SplitLook.Reason } {
-    let binned = feature.binned(BUCKET_LIMIT) catch {
-        TooManyLevels { levels, limit } => fail .TooManyLevels { levels, limit }
-    }
-    let sums = histogram(binned.codes, residuals, weights, binned.value_buckets() + 1)
-    let order = match binned.bins {
-        .Cuts(_) => [bucket for bucket in 0..binned.value_buckets()],
-        .Levels(_) => order_by_mean_residual(sums),
-    }
-    let .Some(cut) = best_cut(sums, order, min_rows) else { fail .NoAllowedCut }
-    let first = order[0..cut.first_buckets]
-    let second = order[cut.first_buckets..order.len()]
-    let yes_is_second = binned.bins is .Levels(_) && second.len() > 0 && second.len() < first.len()
-    let question: Question = if second.is_empty() { .Present } else {
-        match binned.bins {
-            .Cuts(cuts) => .Below(cuts[cut.first_buckets - 1]),
-            .Levels(levels) => .OneOf([levels[bucket].clone() for bucket in (if yes_is_second { second } else { first })]),
-        }
-    }
-    BestQuestion {
-        question,
-        yes: if yes_is_second { cut.second } else { cut.first },
-        no: if yes_is_second { cut.first } else { cut.second },
-        missing: feature.missing,
-        missing_yes: cut.missing_first != yes_is_second,
-        loss_removed: cut.loss_removed,
+    let skipped = training.skipped
+    skipped.append_move(move without_cut)
+    SplitLook {
+        outcome: training.outcome, rows: training.rows, without_outcome: training.without_outcome,
+        start: training.start, loss: training.loss, candidates, skipped,
     }
 }

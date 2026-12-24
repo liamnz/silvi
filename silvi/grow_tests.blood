@@ -1,0 +1,42 @@
+namespace silvi
+
+priv fn grown(csv: str, max_leaves: u64) -> Tree fails { Error } {
+    Table.parse_csv(csv)?.training("y")?.grow(max_leaves, 1)
+}
+
+priv const STEPS: str = "x,y\n1,0\n2,0\n3,10\n4,10\n5,50\n6,50\n"
+
+test "a tree stops at the most leaves allowed" {
+    assert grown(STEPS, 2)?.leaves() == 2
+}
+
+test "a tree stops when no question removes any loss" {
+    assert grown(STEPS, 31)?.leaves() == 3
+}
+
+test "the first split is the one that removes the most loss" {
+    let tree = grown(STEPS, 2)?
+    let .Split { question, grown, .. } = tree.nodes[0] else { fail NotFound {} }
+    let .Below(cut) = question else { fail NotFound {} }
+    assert cut == 4.5
+    assert grown == 1
+}
+
+test "leaf-wise growth splits the leaf with the most to gain next" {
+    let tree = grown(STEPS, 3)?
+    let .Split { yes, .. } = tree.nodes[0] else { fail NotFound {} }
+    assert tree.nodes[yes] is .Split { .. }
+}
+
+test "a fully grown tree removes all the loss it can" {
+    let look = Table.parse_csv(STEPS)?.tree_look("y", 31, 1)?
+    assert look.loss_after == 0.0
+}
+
+test "a leaf's value is its rows' average working residual" {
+    let tree = grown("x,y\n1,0\n2,0\n3,10\n4,10\n", 2)?
+    let .Split { no, .. } = tree.nodes[0] else { fail NotFound {} }
+    let .Leaf { value, rows } = tree.nodes[no] else { fail NotFound {} }
+    assert value == 5.0
+    assert rows == 2
+}

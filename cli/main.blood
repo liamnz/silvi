@@ -1,7 +1,7 @@
 namespace silvi_cli
 
 @derive(cli.Command)
-@cli.Command(name: "silvi", about: "Gradient boosted trees that show their work.", version: "0.0.1", after_help: "The first three commands look inside one stage of building a model, on your data.\nNot built yet: fit, predict, tune, explain, report.")
+@cli.Command(name: "silvi", about: "Gradient boosted trees that show their work.", version: "0.0.1", after_help: "These commands look inside one stage of building a model, on your data.\nNot built yet: fit, predict, tune, explain, report.")
 pub enum Command {
     @cli.Command(help: "What silvi reads from a file: every column and its type")
     Columns {
@@ -25,6 +25,17 @@ pub enum Command {
         file: str,
         @cli.Command(help: "The column to predict. It must hold numbers", value_name: "COLUMN")
         outcome: str,
+        @cli.Command(help: "The fewest rows a split may leave on either side", default: "20", value_name: "N")
+        min_rows: u64,
+    },
+    @cli.Command(help: "One whole tree, grown and drawn")
+    Tree {
+        @cli.Command(positional: true, help: "A CSV file whose first row names the columns", value_name: "FILE")
+        file: str,
+        @cli.Command(help: "The column to predict. It must hold numbers", value_name: "COLUMN")
+        outcome: str,
+        @cli.Command(help: "The most leaves the tree may have", default: "31", value_name: "N")
+        leaves: u64,
         @cli.Command(help: "The fewest rows a split may leave on either side", default: "20", value_name: "N")
         min_rows: u64,
     },
@@ -54,5 +65,6 @@ pub fn run(command: Command) -> str needs { std.sys.Fs, std.sys.Clock } fails { 
         .Columns { file } => columns(file)?,
         .Bins { file, column, buckets, all } => bins(file, column, buckets, all)?,
         .Split { file, outcome, min_rows } => split(file, outcome, min_rows)?,
+        .Tree { file, outcome, leaves, min_rows } => tree(file, outcome, leaves, min_rows)?,
     }
 }

@@ -1,0 +1,75 @@
+namespace silvi
+
+pub struct Feature {
+    pub name: str
+    pub binned: Binned
+}
+
+pub struct Skipped {
+    pub column: str
+    pub reason: Skipped.Reason
+}
+
+@derive(Copy) pub enum Skipped.Reason {
+    TooManyLevels { levels: u64, limit: u64 }
+    NoAllowedCut
+}
+
+pub struct Training {
+    pub outcome: str
+    pub rows: u64
+    pub without_outcome: u64
+    pub start: f64
+    pub loss: f64
+    pub residuals: Vec<f64>
+    pub weights: Vec<f64>
+    pub features: Vec<Feature>
+    pub skipped: Vec<Skipped>
+}
+
+pub fn Table.training(table: Table, outcome: str) -> Training fails { Error } {
+    let .Numbers(outcomes) = table.column(outcome)?.values else {
+        fail Error {
+            message: "The outcome column \"$outcome\" holds text.",
+            advice: "For now silvi can only predict a number. Estimating probabilities comes with \"silvi fit\".",
+        }
+    }
+    let with_outcome = [row for row in 0..table.rows if !std.f64.is_nan(outcomes[row])]
+    if with_outcome.is_empty() {
+        fail Error {
+            message: "No row has a value for the outcome, \"$outcome\".",
+            advice: "Choose an outcome column that has values.",
+        }
+    }
+    let rows = with_outcome.len()
+    let start = with_outcome.fold(0.0) { sum, row => sum + outcomes[row] } / rows.to_f64()
+    let residuals = [outcomes[row] - start for row in with_outcome]
+    let loss = residuals.fold(0.0) { sum, residual => sum + residual * residual } / rows.to_f64()
+
+    let features: Vec<Feature> = []
+    let skipped: Vec<Skipped> = []
+    for column in table.columns {
+        if column.name == outcome { continue }
+        match try column.at_rows(with_outcome).binned(BUCKET_LIMIT) {
+            .Ok(binned) => features.push(Feature { name: column.name.clone(), binned }),
+            .Err(TooManyLevels { levels, limit }) => skipped.push(Skipped { column: column.name.clone(), reason: .TooManyLevels { levels, limit } }),
+        }
+    }
+    Training {
+        outcome: outcome.clone(), rows, without_outcome: table.rows - rows, start, loss,
+        residuals, weights: Vec.filled(rows, 1.0), features, skipped,
+    }
+}
+
+pub fn Training.all_rows(training: Training) -> Vec<u64> {
+    [row for row in 0..training.rows]
+}
+
+pub fn require_min_rows(min_rows: u64) -> () fails { Error } {
+    if min_rows == 0 {
+        fail Error {
+            message: "The fewest rows on each side of a split must be at least 1.",
+            advice: "A split has to leave some rows on both sides. The usual setting is 20.",
+        }
+    }
+}

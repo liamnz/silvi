@@ -21,7 +21,7 @@ priv fn split(file: str, outcome: str, min_rows: u64) -> str needs { std.sys.Fs,
     let after = std.f64.sqrt(best.loss)
     let rows_width = std.num.max(std.text.str_width(count(best.yes.rows)), std.text.str_width(count(best.no.rows)))
     out.push("The best first question, out of every column and every bucket:\n\n")
-    out.push("  ${asked(best.column, best.question)}?\n")
+    out.push("  ${full(best.column, best.question)}?\n")
     out.push("  ├─ yes  ${right(count(best.yes.rows), rows_width)} rows  predict ${number(best.yes.prediction)}\n")
     out.push("  └─ no   ${right(count(best.no.rows), rows_width)} rows  predict ${number(best.no.prediction)}\n\n")
     if best.missing > 0 {
@@ -49,10 +49,11 @@ priv fn split(file: str, outcome: str, min_rows: u64) -> str needs { std.sys.Fs,
         out.push("  ${left(skipped.column, column_width)}  ${why_skipped(skipped.reason, min_rows)}\n")
     }
     out.push("\nFound in $took. A tree is this step repeated: ask the best question, then do the same on each side.\n")
+    out.push("Next: silvi tree $file --outcome ${look.outcome} --leaves 6\n")
     out
 }
 
-priv fn asked(column: str, question: silvi.Question) -> str {
+priv fn full(column: str, question: silvi.Question) -> str {
     match question {
         .Below(cut) => "Is $column below ${number(cut)}",
         .OneOf(levels) => if levels.len() == 1 { "Is $column ${levels[0]}" } else { "Is $column one of ${std.text.join(levels, ", ")}" },
@@ -68,7 +69,7 @@ priv fn short(question: silvi.Question) -> str {
     }
 }
 
-priv fn why_skipped(reason: silvi.SplitLook.Reason, min_rows: u64) -> str {
+priv fn why_skipped(reason: silvi.Skipped.Reason, min_rows: u64) -> str {
     match reason {
         .TooManyLevels { levels, limit } => "left out: ${count(levels)} distinct text values, and at most $limit fit in buckets",
         .NoAllowedCut => "no question leaves at least ${count(min_rows)} rows on both sides",

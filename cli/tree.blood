@@ -1,0 +1,42 @@
+namespace silvi_cli
+
+priv fn tree(file: str, outcome: str, leaves: u64, min_rows: u64) -> str needs { std.sys.Fs, std.sys.Clock } fails { silvi.Error } {
+    let timer = std.time.Timer.start()
+    let look = silvi.tree(file, outcome, leaves, min_rows)?
+    let took = duration(timer)
+    let before = std.f64.sqrt(look.loss)
+    let after = std.f64.sqrt(look.loss_after)
+
+    let out = "One tree predicting ${look.outcome} from $file\n"
+    out.push("${count(look.rows)} rows")
+    if look.without_outcome > 0 { out.push(", after leaving out ${count(look.without_outcome)} with no outcome") }
+    out.push("\n\n")
+    draw(mut out, look, 0, "")
+    out.push("\n")
+    for skipped in look.skipped {
+        out.push("${skipped.column} was ${why_skipped(skipped.reason, min_rows)}.\n")
+    }
+    out.push("${count(look.tree.leaves())} leaves, grown in $took. The typical miss falls from ${number(before)} to ${number(after)}, down ${percent(1.0 - after / before)}.\n")
+    if look.tree.leaves() > 2 {
+        out.push("The numbers in brackets are the order of growth. Each time, silvi split the leaf\nwhere one more question removed the most loss.\n")
+    }
+    out
+}
+
+priv fn draw(mut out: str, look: silvi.TreeLook, at: u64, indent: str) {
+    match look.tree.nodes[at] {
+        .Leaf { rows, value } => out.push("predict ${number(look.start + value)} for ${count(rows)} rows\n"),
+        .Split { column, question, missing, missing_yes, loss_removed, grown, yes, no, .. } => {
+            let share = loss_removed / look.rows.to_f64() / look.loss
+            out.push("[$grown] $column ${short(question)}?  removes ${percent(share)} of the loss")
+            if missing > 0 {
+                let side = if missing_yes { "yes" } else { "no" }
+                out.push(", ${count(missing)} rows with no value go to $side")
+            }
+            out.push("\n$indent├─ yes  ")
+            draw(mut out, look, yes, "$indent│       ")
+            out.push("$indent└─ no   ")
+            draw(mut out, look, no, "$indent        ")
+        }
+    }
+}
