@@ -35,9 +35,10 @@ pub fn Table.split_look(table: Table, outcome: str, min_rows: u64) -> SplitLook 
     let loss = training.loss()
     let candidates: Vec<SplitLook.Candidate> = []
     let without_cut: Vec<Skipped> = []
+    let leaf_residuals = gathered(training.residuals, training.fit_rows)
     for feature in 0..training.features.len() {
         let column = training.features[feature].name.clone()
-        if move training.choice(feature, training.features[feature].histogram(training.fit_rows, gathered(training.residuals, training.fit_rows)), min_rows) is .Some(choice) {
+        if move training.choice(feature, training.features[feature].histogram(training.fit_rows, leaf_residuals), min_rows) is .Some(choice) {
             candidates.push(SplitLook.Candidate {
                 column,
                 question: choice.question,

@@ -49,7 +49,7 @@ test "held-out rows are scored but not learned from" {
     provide { std.tasks.PoolTasks } {
         let csv = "x,y\n${std.text.join(["$i,$i" for i in 0..200], "\n")}\n"
         let model = fitted(csv, Fit.Options { trees: 3, min_rows: 1 })?
-        assert model.model.fitted.rows + model.model.fitted.held_out_rows == 200
+        assert model.model.fitted.fit_rows + model.model.fitted.held_out_rows == 200
         assert model.model.fitted.held_out_rows > 20
         assert model.model.fitted.rounds[3].held_out_loss is .Some(_)
     }

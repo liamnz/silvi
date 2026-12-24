@@ -48,8 +48,8 @@ pub fn Table.fit(table: Table, outcome: str, options: Fit.Options) -> Fit needs 
         model: Model {
             format: MODEL_FORMAT, outcome: training.outcome, options, features: training.model_features(), ensemble,
             fitted: Model.Fitted {
-                rows: training.fit_rows.len(), held_out_rows: training.held_out_rows.len(),
-                outcomes_digest: outcomes_digest(table.column(outcome)?), rounds,
+                fit_rows: training.fit_rows.len(), held_out_rows: training.held_out_rows.len(),
+                data_digest: table.digest(), rounds,
             },
         },
         skipped: training.skipped,

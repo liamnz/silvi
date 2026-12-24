@@ -106,7 +106,7 @@ test "a model that asks a text question of a numbers column is refused" {
 test "a model with no format is refused" {
     provide { std.tasks.PoolTasks } {
         let json = towns_model(1)?.model.to_json()
-        assert (try Model.parse_json(json.replace("\"format\":1,", ""))) is .Err(Error { .. })
+        assert (try Model.parse_json(json.replace("\"format\":$MODEL_FORMAT,", ""))) is .Err(Error { .. })
     }
 }
 
@@ -120,8 +120,8 @@ test "a model with a number too large to write down is not finite" {
 test "predict recognises the rows a model was fitted on, and only those" {
     provide { std.tasks.PoolTasks } {
         let fit = towns_model(3)?
-        assert Table.parse_csv(TOWNS)?.predicted(fit.model, .None)?.scored_at_fit is .Some(_)
-        assert Table.parse_csv("town,size,price\na,1,11\n")?.predicted(fit.model, .None)?.scored_at_fit is .None
-        assert Table.parse_csv("town,size\na,1\n")?.predicted(fit.model, .None)?.scored_at_fit is .None
+        assert Table.parse_csv(TOWNS)?.predicted(fit.model, .None)?.fitted_rows is .Some(_)
+        assert Table.parse_csv(TOWNS.replace("c,5,90", "c,7,90"))?.predicted(fit.model, .None)?.fitted_rows is .None
+        assert Table.parse_csv("town,size\na,1\n")?.predicted(fit.model, .None)?.fitted_rows is .None
     }
 }

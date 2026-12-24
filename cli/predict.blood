@@ -34,7 +34,7 @@ priv fn predict(file: str, model: str, trees: Option<u64>, save: Option<str>) ->
     out.push("\n${rows(total)} predicted in $took.\n")
     if predicted.loss is .Some(loss) {
         out.push("This file has the outcome too, so the model can be checked: its typical miss here is ${number(std.f64.sqrt(loss))}.\n")
-        if predicted.scored_at_fit is .Some(at_fit) { out.push(flattery(at_fit)) }
+        if predicted.fitted_rows is .Some(fitted) { out.push(fitted_rows_caveat(fitted)) }
     }
     if save is .Some(path) {
         out.push("Every prediction is saved in $path, one line for each row.\n")
@@ -44,9 +44,9 @@ priv fn predict(file: str, model: str, trees: Option<u64>, save: Option<str>) ->
     out
 }
 
-priv fn flattery(at_fit: silvi.Predicted.ScoredAtFit) -> str {
-    let .Some(held_out_loss) = at_fit.held_out_loss else {
+priv fn fitted_rows_caveat(fitted: silvi.Predicted.FittedRows) -> str {
+    let .Some(held_out_loss) = fitted.held_out_loss else {
         return "But these are the very rows the model learned from, so that miss flatters it. Expect a bigger one on new rows.\n"
     }
-    "But these are the rows the model was fitted on, and it learned from ${count(at_fit.learned_from)} of them, so that miss flatters it.\nOn the ${count(at_fit.held_out)} rows it never saw, its typical miss was ${number(std.f64.sqrt(held_out_loss))}. Expect about that on new rows.\n"
+    "But these are the rows the model was fitted on, and it learned from ${count(fitted.fit_rows)} of them, so that miss flatters it.\nOn the ${count(fitted.held_out_rows)} rows it never saw, its typical miss was ${number(std.f64.sqrt(held_out_loss))}. Expect about that on new rows.\n"
 }

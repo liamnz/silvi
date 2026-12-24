@@ -7,12 +7,12 @@ pub struct Predicted {
     pub predictions: Vec<f64>
     pub outcomes: Option<Vec<f64>>
     pub loss: Option<f64>
-    pub scored_at_fit: Option<Predicted.ScoredAtFit>
+    pub fitted_rows: Option<Predicted.FittedRows>
 }
 
-@derive(Copy) pub struct Predicted.ScoredAtFit {
-    pub learned_from: u64
-    pub held_out: u64
+@derive(Copy) pub struct Predicted.FittedRows {
+    pub fit_rows: u64
+    pub held_out_rows: u64
     pub held_out_loss: Option<f64>
 }
 
@@ -33,21 +33,18 @@ pub fn Table.predicted(table: Table, model: Model, trees: Option<u64>) -> Predic
         }
     }
     let predictions = model.predict(table, used)?
-    let outcomes: Option<Vec<f64>> = .None
-    let scored_at_fit: Option<Predicted.ScoredAtFit> = .None
-    for column in table.columns {
-        if column.name != model.outcome { continue }
-        let .Numbers(actual) = column.values else { continue }
-        outcomes = .Some(actual.clone())
-        if outcomes_digest(column) == model.fitted.outcomes_digest {
-            scored_at_fit = .Some(Predicted.ScoredAtFit {
-                learned_from: model.fitted.rows, held_out: model.fitted.held_out_rows,
-                held_out_loss: model.fitted.rounds[used].held_out_loss,
-            })
-        }
+    let outcomes: Option<Vec<f64>> = match table.columns.find({ column => column.name == model.outcome }) {
+        .Some(Column { values: .Numbers(actual), .. }) => .Some(actual.clone()),
+        _ => .None,
     }
+    let fitted_rows: Option<Predicted.FittedRows> = if table.digest() == model.fitted.data_digest {
+        .Some(Predicted.FittedRows {
+            fit_rows: model.fitted.fit_rows, held_out_rows: model.fitted.held_out_rows,
+            held_out_loss: model.fitted.rounds[used].held_out_loss,
+        })
+    } else { .None }
     let loss: Option<f64> = if outcomes is .Some(actual) { mean_squared_miss(predictions, actual) } else { .None }
-    Predicted { outcome: model.outcome.clone(), trees: used, trees_in_model, predictions, outcomes, loss, scored_at_fit }
+    Predicted { outcome: model.outcome.clone(), trees: used, trees_in_model, predictions, outcomes, loss, fitted_rows }
 }
 
 priv fn mean_squared_miss(predictions: [f64], actual: [f64]) -> Option<f64> {

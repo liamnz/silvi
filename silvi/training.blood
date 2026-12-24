@@ -38,27 +38,27 @@ pub fn Table.training(table: Table, outcome: str, held_out: Option<HeldOut>) -> 
             advice: "For now silvi can only predict a number. Estimating probabilities comes later.",
         }
     }
-    let with_outcome = [row for row in 0..table.rows if !std.f64.is_nan(every_outcome[row])]
+    if table.rows > std.u32.MAX.to_u64() {
+        fail Error {
+            message: "This file has ${table.rows} rows, and silvi can fit at most ${std.u32.MAX}.",
+            advice: "Fit on a sample of the rows.",
+        }
+    }
+    let with_outcome = [row.to_u32() for row in 0..table.rows if !std.f64.is_nan(every_outcome[row])]
     if with_outcome.is_empty() {
         fail Error {
             message: "No row has a value for the outcome, \"$outcome\".",
             advice: "Choose an outcome column that has values.",
         }
     }
-    let outcomes = [every_outcome[row] for row in with_outcome]
+    let outcomes = [every_outcome[row.to_u64()] for row in with_outcome]
     let is_held_out: Vec<bool> = if held_out is .Some(HeldOut { share, seed }) {
         let rng = std.rand.seeded(seed)
         [rng.unit() < share for _ in outcomes]
     } else {
         Vec.filled(outcomes.len(), false)
     }
-    if outcomes.len() > std.u32.MAX.to_u64() {
-        fail Error {
-            message: "This file has ${outcomes.len()} rows with an outcome, and silvi can fit at most ${std.u32.MAX}.",
-            advice: "Fit on a sample of the rows.",
-        }
-    }
-    let fit_rows = [row for row in 0..outcomes.len() if !is_held_out[row]]
+    let fit_rows = [row.to_u32() for row in 0..outcomes.len() if !is_held_out[row]]
     let held_out_rows = [row.to_u32() for row in 0..outcomes.len() if is_held_out[row]]
     if fit_rows.is_empty() {
         fail Error {
@@ -66,13 +66,13 @@ pub fn Table.training(table: Table, outcome: str, held_out: Option<HeldOut>) -> 
             advice: "Hold out a smaller share, or use a file with more rows.",
         }
     }
-    let start = fit_rows.fold(0.0) { sum, row => sum + outcomes[row] } / fit_rows.len().to_f64()
+    let start = fit_rows.fold(0.0) { sum, row => sum + outcomes[row.to_u64()] } / fit_rows.len().to_f64()
     let residuals = [y - start for y in outcomes]
 
     let features: Vec<Feature> = []
     let skipped: Vec<Skipped> = []
     let candidates = [at for at in 0..table.columns.len() if table.columns[at].name != outcome]
-    let bucketed = std.tasks.par_map(candidates) { at => try table.columns[at].at_rows(with_outcome).feature(fit_rows) }
+    let bucketed = std.tasks.par_map(candidates) { at => table.columns[at].at_rows(with_outcome).feature(fit_rows) }
     for made in move bucketed {
         match made {
             .Ok(feature) => features.push(feature),
@@ -81,16 +81,16 @@ pub fn Table.training(table: Table, outcome: str, held_out: Option<HeldOut>) -> 
     }
     Training {
         outcome: outcome.clone(), without_outcome: table.rows - with_outcome.len(),
-        fit_rows: [row.to_u32() for row in fit_rows], held_out_rows, start,
+        fit_rows, held_out_rows, start,
         residuals, features, skipped,
     }
 }
 
-priv fn Column.feature(usable: Column, fit_rows: [u64]) -> Feature fails { Skipped } {
+priv fn Column.feature(usable: Column, fit_rows: [u32]) -> Result<Feature, Skipped> {
     let bins = usable.at_rows(fit_rows).bins(BUCKET_LIMIT) catch {
-        TooManyLevels { levels, limit } => fail Skipped { column: usable.name.clone(), reason: .TooManyLevels { levels, limit } },
+        TooManyLevels { levels, limit } => return .Err(Skipped { column: usable.name.clone(), reason: .TooManyLevels { levels, limit } }),
     }
-    Feature { name: usable.name.clone(), binned: Binned { codes: bins.codes(usable), bins } }
+    .Ok(Feature { name: usable.name.clone(), binned: Binned { codes: bins.codes(usable), bins } })
 }
 
 pub fn Training.loss(training: Training) -> f64 {

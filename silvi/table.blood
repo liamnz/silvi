@@ -32,15 +32,36 @@ pub fn Table.column(t: Table, name: str) -> view Column fails { Error } {
     }
 }
 
-pub fn Column.at_rows(column: Column, rows: [u64]) -> Column {
+pub fn Table.digest(table: Table) -> u64 {
+    let digest = std.hash.mix64(table.rows)
+    for column in table.columns {
+        digest = std.hash.mix64(digest ^ std.hash.fnv1a(column.name))
+        match column.values {
+            .Numbers(numbers) => digest = numbers_digest(numbers, digest),
+            .Text { codes, levels } => {
+                let level_digests = [std.hash.fnv1a(level) for level in levels]
+                for code in codes { digest = std.hash.mix64(digest ^ (if code is .Some(level) { level_digests[level.to_u64()] } else { 0 })) }
+            }
+        }
+    }
+    digest
+}
+
+@overflow(wrap) priv fn numbers_digest(numbers: [f64], from: u64) -> u64 {
+    let digest = from
+    for x in numbers { digest = (digest ^ std.f64.to_bits(x)) * 0x9E3779B97F4A7C15 + 1 }
+    std.hash.mix64(digest)
+}
+
+pub fn Column.at_rows(column: Column, rows: [u32]) -> Column {
     match column.values {
         .Numbers(numbers) => {
-            let taken = [numbers[row] for row in rows]
+            let taken = [numbers[row.to_u64()] for row in rows]
             let missing = taken.count { x => std.f64.is_nan(x) }
             Column { name: column.name.clone(), values: .Numbers(taken), missing }
         }
         .Text { codes, levels } => {
-            let taken = [codes[row] for row in rows]
+            let taken = [codes[row.to_u64()] for row in rows]
             let missing = taken.count { code => code is .None }
             Column { name: column.name.clone(), values: .Text { codes: taken, levels: levels.clone() }, missing }
         }

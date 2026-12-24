@@ -1,6 +1,6 @@
 namespace silvi
 
-pub const MODEL_FORMAT: u64 = 1
+pub const MODEL_FORMAT: u64 = 2
 
 @derive(std.Json) pub enum Model.Holds {
     Numbers
@@ -13,15 +13,14 @@ pub const MODEL_FORMAT: u64 = 1
 }
 
 @derive(std.Json) pub struct Model.Fitted {
-    pub rows: u64
+    pub fit_rows: u64
     pub held_out_rows: u64
-    pub outcomes_digest: u64
+    pub data_digest: u64
     pub rounds: Vec<Fit.Round>
 }
 
-pub fn outcomes_digest(outcome: Column) -> u64 {
-    let .Numbers(outcomes) = outcome.values else { return 0 }
-    outcomes.fold(outcomes.len()) { digest, y => std.hash.mix64(digest ^ std.f64.to_bits(y)) }
+@derive(Copy, std.Json) priv struct Model.Stamp {
+    format: u64
 }
 
 @derive(std.Json) pub struct Model {
@@ -56,14 +55,17 @@ pub fn Model.to_json(model: Model) -> str {
 }
 
 pub fn Model.parse_json(text: [u8]) -> Model fails { Error } {
-    let model = std.json.decode_bytes<Model>(text) catch {
-        std.json.Bad { .. } => fail not_a_model("it doesn't have a model's layout"),
+    let stamp = std.json.decode_bytes<Model.Stamp>(text) catch {
+        std.json.Bad { .. } => fail not_a_model("it doesn't say which model format it is in"),
     }
-    if model.format != MODEL_FORMAT {
+    if stamp.format != MODEL_FORMAT {
         fail Error {
-            message: "This model is in format ${model.format}, and this silvi reads format $MODEL_FORMAT.",
+            message: "This model is in format ${stamp.format}, and this silvi reads format $MODEL_FORMAT.",
             advice: "Fit the model again with this version of silvi.",
         }
+    }
+    let model = std.json.decode_bytes<Model>(text) catch {
+        std.json.Bad { .. } => fail not_a_model("it doesn't have a model's layout"),
     }
     if model.fitted.rounds.len() != model.ensemble.trees.len() + 1 { fail not_a_model("its record of the fit doesn't match its trees") }
     for tree in model.ensemble.trees {

@@ -26,13 +26,13 @@ pub fn gathered(values: [f64], rows: [u32]) -> Vec<f64> {
     [values[row.to_u64()] for row in rows]
 }
 
-pub fn histogram(codes: [u8], rows: [u32], residuals_of_rows: [f64], buckets: u64) -> Vec<Sums>
-    requires rows.len() == residuals_of_rows.len() {
+pub fn histogram(codes: [u8], rows: [u32], leaf_residuals: [f64], buckets: u64) -> Vec<Sums>
+    requires rows.len() == leaf_residuals.len() {
     let sums = Vec.filled(buckets, Sums.none())
     for at in 0..rows.len() {
         let bucket = codes[rows[at].to_u64()].to_u64()
         sums[bucket].rows += 1
-        sums[bucket].weighted_residual += residuals_of_rows[at]
+        sums[bucket].weighted_residual += leaf_residuals[at]
     }
     for bucket in 0..buckets { sums[bucket].weight = sums[bucket].rows.to_f64() }
     sums
@@ -46,10 +46,10 @@ pub fn subtract(mut whole: [Sums], part: [Sums]) requires whole.len() == part.le
     for bucket in 0..whole.len() { whole[bucket] = whole[bucket].minus(part[bucket]) }
 }
 
-pub fn total(residuals_of_rows: [f64]) -> Sums {
+pub fn total(leaf_residuals: [f64]) -> Sums {
     let sum = 0.0
-    for residual in residuals_of_rows { sum += residual }
-    Sums { rows: residuals_of_rows.len(), weight: residuals_of_rows.len().to_f64(), weighted_residual: sum }
+    for residual in leaf_residuals { sum += residual }
+    Sums { rows: leaf_residuals.len(), weight: leaf_residuals.len().to_f64(), weighted_residual: sum }
 }
 
 pub struct Divided {

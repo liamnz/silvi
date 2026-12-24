@@ -37,9 +37,9 @@ priv const BEST_CUT_ROUNDS: u64 = 1000
 priv const BENCH_BUCKETS: u64 = 256
 
 pub fn bench(rows: u64, features: u64, repeats: u64) -> BenchLook needs { std.sys.Clock, std.tasks.Tasks } fails { Error } {
-    if rows < 1000 || features == 0 || repeats == 0 {
+    if rows < 1000 || rows > std.u32.MAX.to_u64() || features == 0 || repeats == 0 {
         fail Error {
-            message: "The bench needs at least 1,000 rows, 1 feature and 1 repeat.",
+            message: "The bench needs from 1,000 to 4 billion rows, and at least 1 feature and 1 repeat.",
             advice: "The usual setting is 1,000,000 rows, 8 features and 7 repeats.",
         }
     }
@@ -88,8 +88,8 @@ priv fn BenchData.run(data: BenchData, step: BenchLook.Step) needs { std.tasks.T
         .HistogramEveryRow => data.histograms(data.every_row),
         .HistogramHalfTheRows => data.histograms(data.half_the_rows),
         .HistogramOnEveryCore => {
-            let residuals_of_rows = gathered(data.residuals, data.every_row)
-            let seen = std.tasks.par_map(data.features) { codes => histogram(codes, data.every_row, residuals_of_rows, BENCH_BUCKETS)[0].rows }
+            let leaf_residuals = gathered(data.residuals, data.every_row)
+            let seen = std.tasks.par_map(data.features) { codes => histogram(codes, data.every_row, leaf_residuals, BENCH_BUCKETS)[0].rows }
             let _ = seen.fold(0u64) { sum, rows => sum + rows }.black_box()
         }
         .BestCut => {
@@ -108,9 +108,9 @@ priv fn BenchData.run(data: BenchData, step: BenchLook.Step) needs { std.tasks.T
 
 priv fn BenchData.histograms(data: BenchData, rows: [u32]) {
     let seen: u64 = 0
-    let residuals_of_rows = gathered(data.residuals, rows)
+    let leaf_residuals = gathered(data.residuals, rows)
     for codes in data.features {
-        let sums = histogram(codes, rows, residuals_of_rows, BENCH_BUCKETS)
+        let sums = histogram(codes, rows, leaf_residuals, BENCH_BUCKETS)
         seen += sums[0].rows
     }
     let _ = seen.black_box()
