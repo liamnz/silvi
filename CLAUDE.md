@@ -5,8 +5,8 @@
 A modern gradient boosted tree library that is a joy to use. It builds on 30 years of tree ensemble research, and above all on XGBoost, LightGBM and CatBoost. They are the giants whose shoulders silvi stands on. Speak of them with respect, and credit them for their ideas.
 
 - A beautiful, coherent codebase.
-- As transparent as we can make it: visuals of the trees, the training and the tuning, so every step can be seen.
-- As friendly as we can make it: easy to get started and easy to go deeper, with impeccable CLI design, great help text and error messages that teach.
+- The most transparent GBM: visuals of the trees, the training and the tuning, so every step can be seen.
+- The friendliest GBM: easy to get started and easy to go deeper, with impeccable CLI design, great help text and error messages that teach.
 - Feature rich and hackable, like the PyTorch of GBMs.
 - All-in-one: built-in preprocessing and tuning, so no other tools are needed.
 
