@@ -13,7 +13,7 @@ A modern gradient boosted tree library that is a joy to use. It builds on 30 yea
 ## Constraints
 
 - **Written in Blood** (https://blood-lang.org/).
-- **From scratch.** Add a dependency only when there is no other way, and treat it as a cost. XGBoost, LightGBM and CatBoost are our reference points for speed and correctness during development, but they are not shipped with silvi.
+- **From scratch.** The core of silvi, everything that makes it a GBM, is our own code. Blood's standard library and the Blood team's own packages (such as arrow, csv and toml) are welcome where they fit and pass our tests. A package from anyone else needs Liam's yes first, and is a cost. XGBoost, LightGBM and CatBoost are our reference points for speed and correctness during development, but they are not shipped with silvi.
 - **Fast.** Never trade speed for features. Anything unused should cost nothing. Benchmark performance work.
 - **CPU only** for now.
 - **CLI only** for now. The CLI is a thin shell: parse arguments, call one public library function, and format the result. All the logic lives in the library, so other interfaces (such as Python) can be added later.
