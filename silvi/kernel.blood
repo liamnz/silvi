@@ -42,6 +42,10 @@ pub fn Sums.minus(a: Sums, b: Sums) -> Sums requires a.rows >= b.rows {
     Sums { rows: a.rows - b.rows, weight: a.weight - b.weight, weighted_residual: a.weighted_residual - b.weighted_residual }
 }
 
+pub fn add(mut sums: [Sums], more: [Sums]) requires sums.len() == more.len() {
+    for bucket in 0..sums.len() { sums[bucket] = sums[bucket].plus(more[bucket]) }
+}
+
 pub fn subtract(mut whole: [Sums], part: [Sums]) requires whole.len() == part.len() {
     for bucket in 0..whole.len() { whole[bucket] = whole[bucket].minus(part[bucket]) }
 }
@@ -50,6 +54,18 @@ pub fn total(leaf_residuals: [f64]) -> Sums {
     let sum = 0.0
     for residual in leaf_residuals { sum += residual }
     Sums { rows: leaf_residuals.len(), weight: leaf_residuals.len().to_f64(), weighted_residual: sum }
+}
+
+pub const SHARE_ROWS: u64 = 16384
+
+@derive(Copy) pub struct Share {
+    pub from: u64
+    pub to: u64
+}
+
+pub fn shares(rows: u64) -> Vec<Share> {
+    let count = std.num.max((rows + SHARE_ROWS - 1) / SHARE_ROWS, 1)
+    [Share { from: share * SHARE_ROWS, to: std.num.min((share + 1) * SHARE_ROWS, rows) } for share in 0..count]
 }
 
 pub struct Divided {

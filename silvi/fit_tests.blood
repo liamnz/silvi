@@ -75,3 +75,22 @@ test "a text value seen only in held-out rows is treated as missing" {
     assert bins.value_buckets() == 1
     assert bins.codes(scored_on) == [0, 1]
 }
+
+priv fn many_rows() -> str {
+    let rng = std.rand.seeded(7)
+    let csv = "a,b,y\n"
+    for _ in 0..SHARE_ROWS * 2 + 100 {
+        let a = rng.unit()
+        let b = rng.unit()
+        csv.push("$a,$b,${a * 3.0 + b * b + rng.unit()}\n")
+    }
+    csv
+}
+
+test "one thread and many give the same model, bit for bit" {
+    let table = Table.parse_csv(many_rows())?
+    let options = Fit.Options { trees: 3, held_out: .None }
+    let on_one = provide { std.tasks.Tasks.Deterministic } { table.fit("y", options)?.model.to_json() }
+    let on_many = provide { std.tasks.PoolTasks } { table.fit("y", options)?.model.to_json() }
+    assert on_one == on_many
+}

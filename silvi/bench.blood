@@ -88,9 +88,12 @@ priv fn BenchData.run(data: BenchData, step: BenchLook.Step) needs { std.tasks.T
         .HistogramEveryRow => data.histograms(data.every_row),
         .HistogramHalfTheRows => data.histograms(data.half_the_rows),
         .HistogramOnEveryCore => {
-            let leaf_residuals = gathered(data.residuals, data.every_row)
-            let seen = std.tasks.par_map(data.features) { codes => histogram(codes, data.every_row, leaf_residuals, BENCH_BUCKETS)[0].rows }
-            let _ = seen.fold(0u64) { sum, rows => sum + rows }.black_box()
+            let counted = std.tasks.par_map(shares(data.every_row.len())) { share => data.share_histograms(data.every_row[share.from..share.to]) }
+            let whole = counted[0].clone()
+            for part in counted[1..] {
+                for feature in 0..whole.len() { add(mut whole[feature], part[feature]) }
+            }
+            let _ = whole[0][0].rows.black_box()
         }
         .BestCut => {
             let found: u64 = 0
@@ -104,6 +107,11 @@ priv fn BenchData.run(data: BenchData, step: BenchLook.Step) needs { std.tasks.T
             let _ = divided.yes.len().black_box()
         }
     }
+}
+
+priv fn BenchData.share_histograms(data: BenchData, rows: [u32]) -> Vec<Vec<Sums>> {
+    let leaf_residuals = gathered(data.residuals, rows)
+    [histogram(codes, rows, leaf_residuals, BENCH_BUCKETS) for codes in data.features]
 }
 
 priv fn BenchData.histograms(data: BenchData, rows: [u32]) {

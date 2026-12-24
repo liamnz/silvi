@@ -30,14 +30,35 @@ pub fn Feature.histogram(feature: Feature, rows: [u32], leaf_residuals: [f64]) -
     histogram(feature.binned.codes, rows, leaf_residuals, feature.binned.value_buckets() + 1)
 }
 
-priv const WORTH_A_THREAD: u64 = 400000
-
 pub fn Training.histograms(training: Training, rows: [u32]) -> Vec<Vec<Sums>> needs { std.tasks.Tasks } {
-    let leaf_residuals = gathered(training.residuals, rows)
-    if rows.len() * training.features.len() < WORTH_A_THREAD {
-        return [feature.histogram(rows, leaf_residuals) for feature in training.features]
+    let counted = in_shares(rows.len()) { share => training.share_histograms(rows[share.from..share.to]) }
+    let whole = counted[0].clone()
+    for part in counted[1..] {
+        for feature in 0..whole.len() { add(mut whole[feature], part[feature]) }
     }
-    std.tasks.par_map(training.features) { feature => feature.histogram(rows, leaf_residuals) }
+    whole
+}
+
+priv fn Training.share_histograms(training: Training, rows: [u32]) -> Vec<Vec<Sums>> {
+    let leaf_residuals = gathered(training.residuals, rows)
+    [feature.histogram(rows, leaf_residuals) for feature in training.features]
+}
+
+priv fn in_shares<T>(rows: u64, work: |Share| -> T from {}) -> Vec<T> needs { std.tasks.Tasks } {
+    let every_share = shares(rows)
+    if every_share.len() == 1 { return [work(every_share[0])] }
+    std.tasks.par_map(every_share, work)
+}
+
+priv fn divide_in_shares(codes: [u8], rows: [u32], bucket_goes_yes: [bool]) -> Divided needs { std.tasks.Tasks } {
+    let divided = in_shares(rows.len()) { share => divide(codes, rows[share.from..share.to], bucket_goes_yes) }
+    if divided.len() == 1 { return divided.pop() ?? Divided { yes: [], no: [] } }
+    let whole = Divided { yes: Vec.with_capacity(rows.len()), no: Vec.with_capacity(rows.len()) }
+    for part in divided {
+        whole.yes.append_copy(part.yes)
+        whole.no.append_copy(part.no)
+    }
+    whole
 }
 
 pub fn Training.choice(training: Training, feature: u64, sums: [Sums], min_rows: u64) -> Option<Choice> requires min_rows >= 1 {
@@ -173,8 +194,8 @@ pub fn Training.grow(training: Training, max_leaves: u64, min_rows: u64) -> Grow
     while leaves < max_leaves {
         let .Some(Growing { leaf, histograms, choice }) = take_most_promising(mut growing) else { break }
         let codes = training.features[choice.feature].binned.codes
-        let fit = divide(codes, leaf.fit_rows, choice.bucket_goes_yes)
-        let held_out = divide(codes, leaf.held_out_rows, choice.bucket_goes_yes)
+        let fit = divide_in_shares(codes, leaf.fit_rows, choice.bucket_goes_yes)
+        let held_out = divide_in_shares(codes, leaf.held_out_rows, choice.bucket_goes_yes)
         let yes_is_smaller = fit.yes.len() <= fit.no.len()
         let smaller = training.histograms(if yes_is_smaller { fit.yes } else { fit.no })
         let larger = histograms
