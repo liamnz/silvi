@@ -61,7 +61,7 @@ static uint64_t best_cut(const Sums *sums, const uint64_t *order, uint64_t value
 }
 
 __attribute__((noinline))
-static uint64_t divide_in_place(const uint8_t *codes, uint32_t *rows, uint64_t n, const uint8_t *goes_yes, uint32_t *spare) {
+static uint64_t divide_in_place(uint32_t *rows, uint64_t n, const uint8_t *codes, const uint8_t *goes_yes, uint32_t *spare) {
     uint64_t y = 0, m = 0;
     for (uint64_t i = 0; i < n; i++) {
         uint32_t row = rows[i]; uint64_t goes = goes_yes[codes[row]];
@@ -107,7 +107,7 @@ int main(int argc, char **argv) {
     uint8_t goes_yes[256];
     for (int b = 0; b < 256; b++) goes_yes[b] = b % 2 == 0;
     best = 1e300;
-    for (uint64_t r = 0; r < repeats; r++) { double t = now_ns(); uint32_t *rows = malloc(n * sizeof(uint32_t)), *spare = calloc(n, sizeof(uint32_t)); memcpy(rows, every, n * sizeof(uint32_t)); sink += divide_in_place(codes[0], rows, n, goes_yes, spare); free(rows); free(spare); t = now_ns() - t; if (t < best) best = t; }
+    for (uint64_t r = 0; r < repeats; r++) { double t = now_ns(); uint32_t *rows = malloc(n * sizeof(uint32_t)), *spare = calloc(n, sizeof(uint32_t)); memcpy(rows, every, n * sizeof(uint32_t)); sink += divide_in_place(rows, n, codes[0], goes_yes, spare); free(rows); free(spare); t = now_ns() - t; if (t < best) best = t; }
     report("divide rows in two", best, (double)n, "row");
     return 0;
 }

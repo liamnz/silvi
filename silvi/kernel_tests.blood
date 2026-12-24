@@ -45,7 +45,7 @@ test "a histogram only counts the rows it is given" {
 test "dividing rows keeps their order on each side" {
     let rows: Vec<u32> = [0, 1, 2, 3, 4]
     let spare: Vec<u32> = [0, 0, 0, 0, 0]
-    assert divide_in_place([0, 1, 2, 1, 0], mut rows, [true, false, true], mut spare) == 3
+    assert divide_in_place(mut rows, [0, 1, 2, 1, 0], [true, false, true], mut spare) == 3
     assert rows == [0, 2, 4, 1, 3]
 }
 
@@ -58,7 +58,7 @@ test "a total adds up only the rows it is given" {
 test "dividing rows that all go one way leaves the other side empty" {
     let rows: Vec<u32> = [0, 1, 2]
     let spare: Vec<u32> = [0, 0, 0]
-    assert divide_in_place([0, 0, 0], mut rows, [true], mut spare) == 3
+    assert divide_in_place(mut rows, [0, 0, 0], [true], mut spare) == 3
     assert rows == [0, 1, 2]
 }
 
@@ -80,4 +80,18 @@ test "shares cover every row once, in order, and are about the same size" {
     assert cover[0].to - cover[0].from <= SHARE_ROWS && cover[2].to - cover[2].from > SHARE_ROWS / 2
     assert shares(0).len() == 1
     assert shares(SHARE_ROWS).len() == 1
+}
+
+test "dividing a stretch leaves the rows around it alone" {
+    let rows: Vec<u32> = [9, 0, 1, 2, 8]
+    let spare: Vec<u32> = [0, 0, 0, 0, 0]
+    assert divide_in_place(mut rows[1..4], [1, 0, 1], [false, true], mut spare) == 2
+    assert rows == [9, 0, 2, 1, 8]
+}
+
+test "dividing rows that all go no keeps them in order" {
+    let rows: Vec<u32> = [2, 0, 1]
+    let spare: Vec<u32> = [0, 0, 0]
+    assert divide_in_place(mut rows, [0, 0, 0], [false], mut spare) == 0
+    assert rows == [2, 0, 1]
 }

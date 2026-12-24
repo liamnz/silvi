@@ -101,7 +101,7 @@ priv fn BenchData.run(data: BenchData, step: BenchLook.Step) needs { std.tasks.T
         .Divide => {
             let rows = data.every_row.clone()
             let spare: Vec<u32> = Vec.filled(rows.len(), 0)
-            let _ = divide_in_place(data.features[0], mut rows, data.bucket_goes_yes, mut spare).black_box()
+            let _ = divide_in_place(mut rows, data.features[0], data.bucket_goes_yes, mut spare).black_box()
         }
     }
 }
