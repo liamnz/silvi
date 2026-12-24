@@ -34,12 +34,12 @@ static void histogram(const uint8_t *codes, const uint64_t *rows, uint64_t n, co
 static double loss_removed(Sums s) { return s.weight > 0.0 ? s.weighted_residual * s.weighted_residual / s.weight : 0.0; }
 
 __attribute__((noinline))
-static uint64_t best_cut(const Sums *sums, uint64_t value_buckets, uint64_t min_rows, double *best_out) {
+static uint64_t best_cut(const Sums *sums, const uint64_t *order, uint64_t value_buckets, uint64_t min_rows, double *best_out) {
     Sums missing = sums[value_buckets], total = missing, below = {0, 0.0, 0.0};
-    for (uint64_t b = 0; b < value_buckets; b++) { total.rows += sums[b].rows; total.weight += sums[b].weight; total.weighted_residual += sums[b].weighted_residual; }
+    for (uint64_t b = 0; b < value_buckets; b++) { Sums s = sums[order[b]]; total.rows += s.rows; total.weight += s.weight; total.weighted_residual += s.weighted_residual; }
     double best = 0.0; uint64_t at = 0;
     for (uint64_t first = 1; first <= value_buckets; first++) {
-        Sums s = sums[first - 1];
+        Sums s = sums[order[first - 1]];
         below.rows += s.rows; below.weight += s.weight; below.weighted_residual += s.weighted_residual;
         for (int with_missing = 0; with_missing < 2; with_missing++) {
             if (with_missing && missing.rows == 0) continue;
@@ -59,8 +59,9 @@ __attribute__((noinline))
 static uint64_t divide(const uint8_t *codes, const uint64_t *rows, uint64_t n, const uint8_t *goes_yes, uint64_t *yes, uint64_t *no) {
     uint64_t y = 0, m = 0;
     for (uint64_t i = 0; i < n; i++) {
-        uint64_t row = rows[i];
-        if (goes_yes[codes[row]]) yes[y++] = row; else no[m++] = row;
+        uint64_t row = rows[i], goes = goes_yes[codes[row]];
+        yes[y] = row; no[m] = row;
+        y += goes; m += 1 - goes;
     }
     return y;
 }
@@ -78,7 +79,7 @@ int main(int argc, char **argv) {
     for (uint64_t i = 0; i < n; i++) { residuals[i] = (double)(next() >> 11) / 9007199254740992.0 - 0.5; weights[i] = 1.0; every[i] = i; if (next() & 1) half[half_n++] = i; }
     Sums sums[256];
     volatile uint64_t sink = 0;
-    printf("The C reference kernel: %llu made-up rows, %llu features, fastest of %llu runs\n\n", (unsigned long long)n, (unsigned long long)features, (unsigned long long)repeats);
+    printf("The C reference kernel (no bounds or overflow checks): %llu made-up rows, %llu features, fastest of %llu runs\n\n", (unsigned long long)n, (unsigned long long)features, (unsigned long long)repeats);
 
     double best = 1e300;
     for (uint64_t r = 0; r < repeats; r++) { double t = now_ns(); for (uint64_t f = 0; f < features; f++) { histogram(codes[f], every, n, residuals, weights, sums, buckets); sink += sums[0].rows; } t = now_ns() - t; if (t < best) best = t; }
@@ -89,13 +90,16 @@ int main(int argc, char **argv) {
     report("histogram of half the rows", best, (double)half_n * features, "row and feature");
 
     best = 1e300;
-    for (uint64_t r = 0; r < repeats; r++) { double t = now_ns(); histogram(codes[0], every, n, residuals, weights, sums, buckets); for (int k = 0; k < 1000; k++) { double g; sink += best_cut(sums, buckets - 1, 20, &g); } t = now_ns() - t; if (t < best) best = t; }
+    uint64_t order[255];
+    for (uint64_t b = 0; b < 255; b++) order[b] = b;
+    histogram(codes[0], every, n, residuals, weights, sums, buckets);
+    for (uint64_t r = 0; r < repeats; r++) { double t = now_ns(); for (int k = 0; k < 1000; k++) { double g; sink += best_cut(sums, order, buckets - 1, 20, &g); } t = now_ns() - t; if (t < best) best = t; }
     report("best cut in a histogram", best, 1000.0 * buckets, "bucket");
 
     uint8_t goes_yes[256];
     for (int b = 0; b < 256; b++) goes_yes[b] = b % 2 == 0;
     best = 1e300;
-    for (uint64_t r = 0; r < repeats; r++) { double t = now_ns(); uint64_t *yes = malloc(n * sizeof(uint64_t)), *no = malloc(n * sizeof(uint64_t)); sink += divide(codes[0], every, n, goes_yes, yes, no); t = now_ns() - t; free(yes); free(no); if (t < best) best = t; }
+    for (uint64_t r = 0; r < repeats; r++) { double t = now_ns(); uint64_t *yes = calloc(n, sizeof(uint64_t)), *no = calloc(n, sizeof(uint64_t)); sink += divide(codes[0], every, n, goes_yes, yes, no); free(yes); free(no); t = now_ns() - t; if (t < best) best = t; }
     report("divide rows in two", best, (double)n, "row");
     return 0;
 }

@@ -26,7 +26,12 @@ priv struct BenchData {
     weights: Vec<f64>
     every_row: Vec<u64>
     half_the_rows: Vec<u64>
+    sums: Vec<Sums>
+    scan_order: Vec<u64>
+    bucket_goes_yes: Vec<bool>
 }
+
+priv const BEST_CUT_ROUNDS: u64 = 1000
 
 priv const BENCH_BUCKETS: u64 = 256
 
@@ -38,61 +43,69 @@ pub fn bench(rows: u64, features: u64, repeats: u64) -> BenchLook needs { std.sy
         }
     }
     let data = BenchData.random(rows, features)
-    let timings: Vec<BenchLook.Timing> = []
-    for step in [BenchLook.Step.HistogramEveryRow, .HistogramHalfTheRows, .BestCut, .Divide] {
-        let best_ns = std.u64.MAX
-        let items: u64 = 0
-        for _ in 0..repeats {
-            let timer = std.time.Timer.start()
-            items = data.run(step)
-            best_ns = std.num.min(best_ns, timer.elapsed_ns())
-        }
-        timings.push(BenchLook.Timing { step, items, best_ns })
-    }
+    let timings = [BenchLook.Timing { step, items: data.items(step), best_ns: data.fastest(step, repeats) } for step in [BenchLook.Step.HistogramEveryRow, .HistogramHalfTheRows, .BestCut, .Divide]]
     BenchLook { rows, features, repeats, timings }
+}
+
+priv fn BenchData.fastest(data: BenchData, step: BenchLook.Step, repeats: u64) -> u64 needs { std.sys.Clock } requires repeats >= 1 {
+    let fastest = data.time(step)
+    for _ in 1..repeats { fastest = std.num.min(fastest, data.time(step)) }
+    fastest
+}
+
+priv fn BenchData.time(data: BenchData, step: BenchLook.Step) -> u64 needs { std.sys.Clock } {
+    let timer = std.time.Timer.start()
+    data.run(step)
+    timer.elapsed_ns()
+}
+
+priv fn BenchData.items(data: BenchData, step: BenchLook.Step) -> u64 {
+    match step {
+        .HistogramEveryRow => data.every_row.len() * data.features.len(),
+        .HistogramHalfTheRows => data.half_the_rows.len() * data.features.len(),
+        .BestCut => BEST_CUT_ROUNDS * BENCH_BUCKETS,
+        .Divide => data.every_row.len(),
+    }
 }
 
 priv fn BenchData.random(rows: u64, features: u64) -> BenchData {
     let rng = std.rand.seeded(2026)
+    let codes = [[rng.below(BENCH_BUCKETS - 1).to_u8() for _ in 0..rows] for _ in 0..features]
+    let residuals = [rng.normal() for _ in 0..rows]
+    let weights: Vec<f64> = Vec.filled(rows, 1.0)
+    let every_row = [row for row in 0..rows]
+    let half_the_rows = [row for row in 0..rows if rng.below(2) == 0]
+    let sums = histogram(codes[0], every_row, residuals, weights, BENCH_BUCKETS)
     BenchData {
-        features: [[rng.below(BENCH_BUCKETS - 1).to_u8() for _ in 0..rows] for _ in 0..features],
-        residuals: [rng.normal() for _ in 0..rows],
-        weights: Vec.filled(rows, 1.0),
-        every_row: [row for row in 0..rows],
-        half_the_rows: [row for row in 0..rows if rng.below(2) == 0],
+        features: codes, residuals, weights, every_row, half_the_rows, sums,
+        scan_order: [bucket for bucket in 0..BENCH_BUCKETS - 1],
+        bucket_goes_yes: [bucket % 2 == 0 for bucket in 0..BENCH_BUCKETS],
     }
 }
 
-priv fn BenchData.run(data: BenchData, step: BenchLook.Step) -> u64 {
+priv fn BenchData.run(data: BenchData, step: BenchLook.Step) {
     match step {
         .HistogramEveryRow => data.histograms(data.every_row),
         .HistogramHalfTheRows => data.histograms(data.half_the_rows),
         .BestCut => {
-            let sums = histogram(data.features[0], data.every_row, data.residuals, data.weights, BENCH_BUCKETS)
-            let order = [bucket for bucket in 0..BENCH_BUCKETS - 1]
-            let rounds: u64 = 1000
             let found: u64 = 0
-            for _ in 0..rounds {
-                if best_cut(sums, order, 20) is .Some(cut) { found += cut.first_buckets }
+            for _ in 0..BEST_CUT_ROUNDS {
+                if best_cut(data.sums, data.scan_order, 20) is .Some(cut) { found += cut.first_buckets }
             }
             let _ = found.black_box()
-            rounds * BENCH_BUCKETS
         }
         .Divide => {
-            let bucket_goes_yes = [bucket % 2 == 0 for bucket in 0..BENCH_BUCKETS]
-            let divided = divide(data.features[0], data.every_row, bucket_goes_yes)
+            let divided = divide(data.features[0], data.every_row, data.bucket_goes_yes)
             let _ = divided.yes.len().black_box()
-            data.every_row.len()
         }
     }
 }
 
-priv fn BenchData.histograms(data: BenchData, rows: [u64]) -> u64 {
+priv fn BenchData.histograms(data: BenchData, rows: [u64]) {
     let seen: u64 = 0
     for codes in data.features {
         let sums = histogram(codes, rows, data.residuals, data.weights, BENCH_BUCKETS)
         seen += sums[0].rows
     }
     let _ = seen.black_box()
-    rows.len() * data.features.len()
 }

@@ -34,7 +34,7 @@ pub fn histogram(codes: [u8], rows: [u64], residuals: [f64], weights: [f64], buc
     sums
 }
 
-pub fn total(rows: [u64], residuals: [f64], weights: [f64]) -> Sums {
+pub fn total(rows: [u64], residuals: [f64], weights: [f64]) -> Sums requires residuals.len() == weights.len() {
     let sums = Sums.none()
     for row in rows {
         sums.rows += 1
