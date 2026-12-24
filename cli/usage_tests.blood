@@ -1,0 +1,17 @@
+namespace silvi_cli
+
+test "the command is read from the usage line" {
+    assert command_of("Usage: silvi fit [OPTIONS] --outcome <COLUMN> <FILE>") == "silvi fit"
+    assert command_of("Usage: silvi <COMMAND>") == "silvi"
+    assert command_of("") == "silvi"
+}
+
+test "a mistyped option is answered with the nearest real one" {
+    let said = in_our_voice(.UnknownFlag { cmd: cli.ROOT_CMD, flag: "--tres", suggestion: .Some("--trees") }, "silvi fit")
+    assert said is .Some(silvi.Error { message, advice }) && message.contains("--tres") && advice.contains("Did you mean --trees?")
+}
+
+test "arguments left out are named, with the whole command as the advice" {
+    let said = needs_more("error: the following required arguments were not provided:\n  --outcome <COLUMN>\n  <FILE>\n\nUsage: silvi fit\n", "Usage: silvi fit [OPTIONS] --outcome <COLUMN> <FILE>", "silvi fit")
+    assert said is .Some(silvi.Error { message, advice }) && message == "\"silvi fit\" also needs --outcome <COLUMN> and <FILE>." && advice.ends_with("silvi fit [OPTIONS] --outcome <COLUMN> <FILE>")
+}

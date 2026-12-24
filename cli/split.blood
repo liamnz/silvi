@@ -11,7 +11,7 @@ priv fn split(file: str, outcome: str, min_rows: u64) -> str needs { std.sys.Fs,
     if look.without_outcome > 0 { out.push(", after leaving out ${count(look.without_outcome)} with no outcome") }
     out.push("\n\n")
     out.push("With no questions asked, the best prediction for every row is the average, ${number(look.start)}.\n")
-    out.push("That is typically off by ${number(before)} (the root mean squared error).\n\n")
+    out.push("That gives a root mean squared error of ${number(before)}: the size of a typical error.\n\n")
 
     if look.candidates.is_empty() {
         out.push("No column offers a split that leaves at least ${count(min_rows)} rows on both sides.\n")
@@ -27,7 +27,7 @@ priv fn split(file: str, outcome: str, min_rows: u64) -> str needs { std.sys.Fs,
     if best.missing_rows > 0 {
         out.push("The ${count(best.missing_rows)} rows with no ${best.column} go to \"${best.missing_go.name()}\", the side they resemble more.\n")
     }
-    out.push("Now the typical miss is ${number(after)}, down ${percent(1.0 - after / before)}.\n\n")
+    out.push("Now the root mean squared error is ${number(after)}, down ${percent(1.0 - after / before)}.\n\n")
 
     out.push("Why not another column? Each column's best question, and the share of the loss it removes:\n\n")
     let column_width: u64 = 6

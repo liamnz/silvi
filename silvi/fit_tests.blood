@@ -97,3 +97,47 @@ test "one thread and many give the same model, bit for bit" {
     }
     assert on_one == on_many
 }
+
+priv fn noise() -> str {
+    let rng = std.rand.seeded(11)
+    let csv = "x,y\n"
+    for _ in 0..600 { csv.push("${rng.unit()},${rng.unit()}\n") }
+    csv
+}
+
+priv fn impatient(patience: Option<u64>) -> Fit.Options {
+    Fit.Options { trees: 60, step_size: 0.5, min_rows: 1, held_out: .Some(HeldOut { share: 0.3, seed: 3 }), patience }
+}
+
+test "a fit stops once held-out rows stop improving, and keeps the best trees" {
+    provide { std.tasks.PoolTasks } {
+        let fit = fitted(noise(), impatient(.Some(5)))?
+        let kept = fit.model.ensemble.trees.len()
+        assert fit.ended == .HeldOutStoppedImproving
+        assert fit.grown == kept + 5
+        assert kept == fit.model.fitted.best_round().trees
+        assert fit.model.fitted.rounds.len() == fit.grown + 1
+    }
+}
+
+test "without patience a fit grows and keeps every tree" {
+    provide { std.tasks.PoolTasks } {
+        let fit = fitted(noise(), impatient(.None))?
+        assert fit.ended == .GrewEveryTree
+        assert fit.model.ensemble.trees.len() == 60
+    }
+}
+
+test "without held-out rows patience has nothing to watch" {
+    provide { std.tasks.PoolTasks } {
+        let fit = fitted(noise(), Fit.Options { trees: 30, min_rows: 1, held_out: .None, patience: .Some(2) })?
+        assert fit.model.ensemble.trees.len() == fit.grown
+    }
+}
+
+test "a model that kept fewer trees than it grew reads back" {
+    provide { std.tasks.PoolTasks } {
+        let fit = fitted(noise(), impatient(.Some(5)))?
+        assert Model.parse_json(fit.model.to_json())?.ensemble.trees.len() == fit.model.ensemble.trees.len()
+    }
+}

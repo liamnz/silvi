@@ -67,7 +67,7 @@ pub fn Model.parse_json(text: [u8]) -> Model fails { Error } {
     let model = std.json.decode_bytes<Model>(text) catch {
         std.json.Bad { .. } => fail not_a_model("it doesn't have a model's layout"),
     }
-    if model.fitted.rounds.len() != model.ensemble.trees.len() + 1 { fail not_a_model("its record of the fit doesn't match its trees") }
+    if model.fitted.rounds.len() <= model.ensemble.trees.len() { fail not_a_model("its record of the fit doesn't match its trees") }
     for tree in model.ensemble.trees {
         if !tree.grows_downward() { fail not_a_model("one of its trees doesn't lead down to leaves") }
         for node in tree.nodes {

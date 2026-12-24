@@ -7,7 +7,8 @@ priv fn fit(file: str, outcome: str, options: silvi.Fit.Options, save_to: str) -
     let fitted = silvi.fit(file, outcome, options, save_to)?
     let took = duration(timer)
     let record = fitted.model.fitted
-    let grown = fitted.model.ensemble.trees.len()
+    let grown = fitted.grown
+    let kept = fitted.model.ensemble.trees.len()
     let has_held_out = record.held_out_rows > 0
 
     let out = "Fitting ${fitted.model.outcome} from $file\n"
@@ -15,19 +16,19 @@ priv fn fit(file: str, outcome: str, options: silvi.Fit.Options, save_to: str) -
     if has_held_out { out.push(", ${rows(record.held_out_rows)} held out to check on") }
     if fitted.without_outcome > 0 { out.push(", ${rows(fitted.without_outcome)} left out for having no outcome") }
     out.push("\n\n")
-    out.push("  trees  typical miss")
+    out.push("  trees          RMSE")
     if has_held_out { out.push("  on held-out rows") }
     out.push("\n  ─────  ────────────")
     if has_held_out { out.push("  ────────────────") }
     out.push("\n")
     let first = std.f64.sqrt(record.rounds[0].held_out_loss ?? record.rounds[0].loss)
     for round in record.rounds {
-        if !ROUNDS_SHOWN.any({ shown => shown == round.trees }) && round.trees != grown { continue }
+        if !ROUNDS_SHOWN.any({ shown => shown == round.trees }) && round.trees != grown && round.trees != kept { continue }
         out.push("  ${right(count(round.trees), 5)}  ${right(number(std.f64.sqrt(round.loss)), 12)}")
         if round.held_out_loss is .Some(loss) {
-            let miss = std.f64.sqrt(loss)
-            let bar = if first > 0.0 { std.f64.round(miss / first * 30.0).to_u64() } else { 0 }
-            out.push("  ${right(number(miss), 16)}  ${std.text.repeat("█", bar)}")
+            let rmse = std.f64.sqrt(loss)
+            let bar = if first > 0.0 { std.f64.round(rmse / first * 30.0).to_u64() } else { 0 }
+            out.push("  ${right(number(rmse), 16)}  ${std.text.repeat("█", bar)}")
         }
         out.push("\n")
     }
@@ -38,13 +39,18 @@ priv fn fit(file: str, outcome: str, options: silvi.Fit.Options, save_to: str) -
     out.push("${count(grown)} trees of up to ${count(options.max_leaves)} leaves, step size ${number(options.step_size)}, fitted in $took.\n")
     if grown == 0 {
         out.push("No question about any column removes any loss, so the model is just the average outcome.\n")
-    } else if grown < options.trees {
+    } else if fitted.ended == .NoLossLeftToRemove {
         out.push("silvi stopped early: after ${count(grown)} trees no question removed any more loss.\n")
+    } else if fitted.ended == .HeldOutStoppedImproving {
+        out.push("silvi stopped early: the error on held-out rows had not improved for ${count(grown - kept)} trees in a row.\n")
     }
-    let best = record.best_round()
-    if has_held_out && best.trees < grown {
-        out.push("The held-out miss was lowest at ${count(best.trees)} trees. After that, more trees fitted the rows they learned from better, but not new rows.\n")
+    if kept < grown {
+        out.push("The held-out error was lowest at ${count(kept)} trees, so the model keeps those ${count(kept)}. Later trees fitted the rows they learned from better, but not new rows.\n")
+    } else if has_held_out && record.best_round().trees < grown {
+        out.push("The held-out error was lowest at ${count(record.best_round().trees)} trees. After that, more trees fitted the rows they learned from better, but not new rows.\n")
     }
-    out.push("The typical miss is the root mean squared error.\nThe model is saved in $save_to. Use it with: silvi predict FILE --model $save_to\n")
+    out.push("RMSE is the root mean squared error: the size of a typical error, in the outcome's own units.\n")
+    out.push(if fitted.replaced_model { "The model is saved in $save_to, replacing the one that was there." } else { "The model is saved in $save_to." })
+    out.push(" Use it with: silvi predict FILE --model $save_to\n")
     out
 }

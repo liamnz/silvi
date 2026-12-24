@@ -1,0 +1,66 @@
+namespace silvi_cli
+
+priv fn report(move usage: cli.Usage) -> u8 needs { std.sys.Stdio } {
+    let .Error { err } = usage.kind else { return cli.report(usage) }
+    let command = command_of(usage.usage)
+    let said = if err is .MissingRequired { .. } { needs_more(usage.message, usage.usage, command) } else { in_our_voice(err, command) }
+    let .Some(said) = said else { return cli.report(usage) }
+    std.sys.Stdio.eprintln("silvi: ${said.message}\n  ${said.advice}")
+    usage.code
+}
+
+priv fn command_of(usage_line: str) -> str {
+    let named: Vec<str> = []
+    for word in usage_line.split(" ") {
+        if word.is_empty() || word == "Usage:" || word.starts_with("[") || word.starts_with("<") || word.starts_with("-") { continue }
+        named.push(word.clone())
+    }
+    if named.is_empty() { "silvi" } else { std.text.join(named, " ") }
+}
+
+priv fn in_our_voice(err: cli.ParseError, command: str) -> Option<silvi.Error> {
+    let see_help = "Run \"$command --help\" to see what it takes."
+    match err {
+        .UnknownFlag { flag, suggestion, .. } => .Some(silvi.Error {
+            message: "\"$command\" has no option called $flag.",
+            advice: if suggestion is .Some(near) { "Did you mean $near? $see_help" } else { see_help },
+        }),
+        .UnknownSubcommand { name, suggestion, .. } => .Some(silvi.Error {
+            message: "There is no command called \"$name\".",
+            advice: if suggestion is .Some(near) { "Did you mean \"$near\"? Run \"silvi --help\" for the list of commands." } else { "Run \"silvi --help\" for the list of commands." },
+        }),
+        .UnexpectedArgument { token, .. } => .Some(silvi.Error {
+            message: "\"$command\" was given one thing too many: \"$token\".",
+            advice: see_help,
+        }),
+        .UnexpectedValue { flag, value, .. } => .Some(silvi.Error {
+            message: "$flag is a switch and takes no value, but it was given \"$value\".",
+            advice: "Write $flag on its own.",
+        }),
+        .MissingValue { flag, .. } => .Some(silvi.Error {
+            message: "$flag needs a value after it.",
+            advice: see_help,
+        }),
+        .InvalidValue { flag, raw, expected, .. } => .Some(silvi.Error {
+            message: "$flag can't be \"$raw\".",
+            advice: "It needs $expected. $see_help",
+        }),
+        .Duplicate { flag, .. } => .Some(silvi.Error {
+            message: "$flag was given more than once.",
+            advice: "Give it once.",
+        }),
+        _ => .None,
+    }
+}
+
+priv fn needs_more(parser_message: str, usage_line: str, command: str) -> Option<silvi.Error> {
+    let needed: Vec<str> = []
+    for line in parser_message.split("\n") {
+        if line.starts_with("  ") && !line.trim().is_empty() { needed.push(line.trim()) }
+    }
+    if needed.is_empty() { return .None }
+    .Some(silvi.Error {
+        message: "\"$command\" also needs ${std.text.join(needed, " and ")}.",
+        advice: "The whole command looks like this: ${usage_line.replace("Usage: ", "").trim()}",
+    })
+}

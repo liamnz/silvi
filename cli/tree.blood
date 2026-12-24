@@ -21,7 +21,7 @@ priv fn tree(file: str, outcome: str, leaves: u64, min_rows: u64) -> str needs {
     for skipped in look.skipped {
         out.push("${skipped.column} was ${why_skipped(skipped.reason, min_rows)}.\n")
     }
-    out.push("${count(look.tree.leaves())} leaves, grown in $took. The typical miss falls from ${number(before)} to ${number(after)}, down ${percent(1.0 - after / before)}.\n")
+    out.push("${count(look.tree.leaves())} leaves, grown in $took. The root mean squared error falls from ${number(before)} to ${number(after)}, down ${percent(1.0 - after / before)}.\n")
     if look.tree.leaves() > 2 {
         out.push("The numbers in brackets are the order of growth. Each time, silvi split the leaf\nwhere one more question removed the most loss.\n")
     }
