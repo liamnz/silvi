@@ -40,18 +40,6 @@ priv fn Training.share_histograms(training: Training, rows: [u32]) -> Vec<Vec<Su
     [feature.histogram(rows, leaf_residuals) for feature in training.features]
 }
 
-priv fn divide_in_shares(codes: [u8], rows: [u32], bucket_goes_yes: [bool]) -> Divided needs { std.tasks.Tasks } {
-    if rows.len() <= SHARE_ROWS { return divide(codes, rows, bucket_goes_yes) }
-    let divided = std.tasks.par_map(shares(rows.len())) { share => divide(codes, rows[share.from..share.to], bucket_goes_yes) }
-    let yes_rows = divided.fold(0u64) { sum, part => sum + part.yes.len() }
-    let whole = Divided { yes: Vec.with_capacity(yes_rows), no: Vec.with_capacity(rows.len() - yes_rows) }
-    for part in divided {
-        whole.yes.append_copy(part.yes)
-        whole.no.append_copy(part.no)
-    }
-    whole
-}
-
 pub fn Training.choice(training: Training, feature: u64, sums: [Sums], min_rows: u64) -> Option<Choice> requires min_rows >= 1 {
     let binned = training.features[feature].binned
     let missing_bucket = sums.len() - 1
@@ -156,13 +144,15 @@ pub fn Tree.leaves(tree: Tree) -> u64 {
 pub struct Grown {
     pub tree: Tree
     pub leaves: Vec<Grown.Leaf>
-}
-
-pub struct Grown.Leaf {
-    pub node: Tree.NodeId
-    pub value: f64
     pub fit_rows: Vec<u32>
     pub held_out_rows: Vec<u32>
+}
+
+@derive(Copy) pub struct Grown.Leaf {
+    pub node: Tree.NodeId
+    pub value: f64
+    pub fit: Span
+    pub held_out: Span
 }
 
 priv struct Growing {
@@ -172,27 +162,31 @@ priv struct Growing {
 }
 
 pub fn Training.grow(training: Training, max_leaves: u64, min_rows: u64) -> Grown needs { std.tasks.Tasks } requires max_leaves >= 1 && min_rows >= 1 {
-    let grown = Grown { tree: Tree { nodes: [] }, leaves: [] }
+    let grown = Grown { tree: Tree { nodes: [] }, leaves: [], fit_rows: training.fit_rows.clone(), held_out_rows: training.held_out_rows.clone() }
+    let spare: Vec<u32> = Vec.filled(std.num.max(grown.fit_rows.len(), grown.held_out_rows.len()), 0)
     let root_sums = total(gathered(training.residuals, training.fit_rows))
     let root = Grown.Leaf {
         node: grown.tree.add_leaf(root_sums), value: root_sums.mean_residual(),
-        fit_rows: training.fit_rows.clone(), held_out_rows: training.held_out_rows.clone(),
+        fit: Span { from: 0, to: grown.fit_rows.len() }, held_out: Span { from: 0, to: grown.held_out_rows.len() },
     }
     let growing: Vec<Growing> = []
-    let root_histograms = training.histograms(root.fit_rows)
+    let root_histograms = training.histograms(grown.fit_rows)
     training.consider(mut grown, mut growing, move root, move root_histograms, min_rows)
     let leaves: u64 = 1
     while leaves < max_leaves {
         let .Some(Growing { leaf, histograms, choice }) = take_most_promising(mut growing) else { break }
         let codes = training.features[choice.feature].binned.codes
-        let fit = divide_in_shares(codes, leaf.fit_rows, choice.bucket_goes_yes)
-        let held_out = divide_in_shares(codes, leaf.held_out_rows, choice.bucket_goes_yes)
-        let yes_is_smaller = fit.yes.len() <= fit.no.len()
-        let smaller = training.histograms(if yes_is_smaller { fit.yes } else { fit.no })
+        let fit_cut = leaf.fit.from + divide_in_place(codes, mut grown.fit_rows[leaf.fit.from..leaf.fit.to], choice.bucket_goes_yes, mut spare)
+        let held_out_cut = leaf.held_out.from + divide_in_place(codes, mut grown.held_out_rows[leaf.held_out.from..leaf.held_out.to], choice.bucket_goes_yes, mut spare)
+        let fit_yes = Span { from: leaf.fit.from, to: fit_cut }
+        let fit_no = Span { from: fit_cut, to: leaf.fit.to }
+        let yes_is_smaller = fit_yes.len() <= fit_no.len()
+        let fewer = if yes_is_smaller { fit_yes } else { fit_no }
+        let smaller = training.histograms(grown.fit_rows[fewer.from..fewer.to])
         let larger = histograms
         for feature in 0..larger.len() { subtract(mut larger[feature], smaller[feature]) }
-        let yes = Grown.Leaf { node: grown.tree.add_leaf(choice.yes), value: choice.yes.mean_residual(), fit_rows: fit.yes, held_out_rows: held_out.yes }
-        let no = Grown.Leaf { node: grown.tree.add_leaf(choice.no), value: choice.no.mean_residual(), fit_rows: fit.no, held_out_rows: held_out.no }
+        let yes = Grown.Leaf { node: grown.tree.add_leaf(choice.yes), value: choice.yes.mean_residual(), fit: fit_yes, held_out: Span { from: leaf.held_out.from, to: held_out_cut } }
+        let no = Grown.Leaf { node: grown.tree.add_leaf(choice.no), value: choice.no.mean_residual(), fit: fit_no, held_out: Span { from: held_out_cut, to: leaf.held_out.to } }
         grown.tree.nodes[leaf.node.raw.to_u64()] = .Split {
             column: training.features[choice.feature].name.clone(),
             question: choice.question,

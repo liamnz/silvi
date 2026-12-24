@@ -1,6 +1,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <time.h>
 
 typedef struct { uint64_t rows; double weight; double weighted_residual; } Sums;
@@ -60,13 +61,14 @@ static uint64_t best_cut(const Sums *sums, const uint64_t *order, uint64_t value
 }
 
 __attribute__((noinline))
-static uint64_t divide(const uint8_t *codes, const uint32_t *rows, uint64_t n, const uint8_t *goes_yes, uint32_t *yes, uint32_t *no) {
+static uint64_t divide_in_place(const uint8_t *codes, uint32_t *rows, uint64_t n, const uint8_t *goes_yes, uint32_t *spare) {
     uint64_t y = 0, m = 0;
     for (uint64_t i = 0; i < n; i++) {
         uint32_t row = rows[i]; uint64_t goes = goes_yes[codes[row]];
-        yes[y] = row; no[m] = row;
+        rows[y] = row; spare[m] = row;
         y += goes; m += 1 - goes;
     }
+    memcpy(rows + y, spare, m * sizeof(uint32_t));
     return y;
 }
 
@@ -105,7 +107,7 @@ int main(int argc, char **argv) {
     uint8_t goes_yes[256];
     for (int b = 0; b < 256; b++) goes_yes[b] = b % 2 == 0;
     best = 1e300;
-    for (uint64_t r = 0; r < repeats; r++) { double t = now_ns(); uint32_t *yes = calloc(n, sizeof(uint32_t)), *no = calloc(n, sizeof(uint32_t)); sink += divide(codes[0], every, n, goes_yes, yes, no); free(yes); free(no); t = now_ns() - t; if (t < best) best = t; }
+    for (uint64_t r = 0; r < repeats; r++) { double t = now_ns(); uint32_t *rows = malloc(n * sizeof(uint32_t)), *spare = calloc(n, sizeof(uint32_t)); memcpy(rows, every, n * sizeof(uint32_t)); sink += divide_in_place(codes[0], rows, n, goes_yes, spare); free(rows); free(spare); t = now_ns() - t; if (t < best) best = t; }
     report("divide rows in two", best, (double)n, "row");
     return 0;
 }
