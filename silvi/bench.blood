@@ -91,7 +91,7 @@ priv fn BenchData.run(data: BenchData, step: BenchLook.Step) needs { std.tasks.T
         .HistogramHalfTheRows => data.histograms(data.half_the_rows),
         .HistogramOnEveryCore => {
             let seen = std.tasks.par_map(data.features) { codes => histogram(codes, data.every_row, data.residuals, data.weights, BENCH_BUCKETS)[0].rows }
-            let _ = seen.len().black_box()
+            let _ = seen.fold(0u64) { sum, rows => sum + rows }.black_box()
         }
         .BestCut => {
             let found: u64 = 0

@@ -69,11 +69,9 @@ test "a step size of zero is an error" {
 }
 
 test "a text value seen only in held-out rows is treated as missing" {
-    provide { std.tasks.PoolTasks } {
-        let fitted_on = Column { name: "town", values: .Text { codes: [.Some(0), .Some(0)], levels: ["a", "b"] }, missing: 0 }
-        let scored_on = Column { name: "town", values: .Text { codes: [.Some(0), .Some(1)], levels: ["a", "b"] }, missing: 0 }
-        let bins = fitted_on.bins(255)?
-        assert bins.value_buckets() == 1
-        assert bins.codes(scored_on) == [0, 1]
-    }
+    let fitted_on = Column { name: "town", values: .Text { codes: [.Some(0), .Some(0)], levels: ["a", "b"] }, missing: 0 }
+    let scored_on = Column { name: "town", values: .Text { codes: [.Some(0), .Some(1)], levels: ["a", "b"] }, missing: 0 }
+    let bins = fitted_on.bins(255)?
+    assert bins.value_buckets() == 1
+    assert bins.codes(scored_on) == [0, 1]
 }

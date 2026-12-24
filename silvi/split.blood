@@ -37,7 +37,7 @@ pub fn Table.split_look(table: Table, outcome: str, min_rows: u64) -> SplitLook 
     let without_cut: Vec<Skipped> = []
     for feature in 0..training.features.len() {
         let column = training.features[feature].name.clone()
-        if move training.choice(feature, training.histogram(feature, training.fit_rows), min_rows) is .Some(choice) {
+        if move training.choice(feature, training.histogram(training.features[feature], training.fit_rows), min_rows) is .Some(choice) {
             candidates.push(SplitLook.Candidate {
                 column,
                 question: choice.question,
