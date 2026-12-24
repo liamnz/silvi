@@ -31,12 +31,8 @@ pub fn Feature.histogram(feature: Feature, rows: [u32], leaf_residuals: [f64]) -
 }
 
 pub fn Training.histograms(training: Training, rows: [u32]) -> Vec<Vec<Sums>> needs { std.tasks.Tasks } {
-    let counted = in_shares(rows.len()) { share => training.share_histograms(rows[share.from..share.to]) }
-    let whole = counted[0].clone()
-    for part in counted[1..] {
-        for feature in 0..whole.len() { add(mut whole[feature], part[feature]) }
-    }
-    whole
+    if rows.len() <= SHARE_ROWS { return training.share_histograms(rows) }
+    added_in_order(std.tasks.par_map(shares(rows.len())) { share => training.share_histograms(rows[share.from..share.to]) })
 }
 
 priv fn Training.share_histograms(training: Training, rows: [u32]) -> Vec<Vec<Sums>> {
@@ -44,16 +40,11 @@ priv fn Training.share_histograms(training: Training, rows: [u32]) -> Vec<Vec<Su
     [feature.histogram(rows, leaf_residuals) for feature in training.features]
 }
 
-priv fn in_shares<T>(rows: u64, work: |Share| -> T from {}) -> Vec<T> needs { std.tasks.Tasks } {
-    let every_share = shares(rows)
-    if every_share.len() == 1 { return [work(every_share[0])] }
-    std.tasks.par_map(every_share, work)
-}
-
 priv fn divide_in_shares(codes: [u8], rows: [u32], bucket_goes_yes: [bool]) -> Divided needs { std.tasks.Tasks } {
-    let divided = in_shares(rows.len()) { share => divide(codes, rows[share.from..share.to], bucket_goes_yes) }
-    if divided.len() == 1 { return divided.pop() ?? Divided { yes: [], no: [] } }
-    let whole = Divided { yes: Vec.with_capacity(rows.len()), no: Vec.with_capacity(rows.len()) }
+    if rows.len() <= SHARE_ROWS { return divide(codes, rows, bucket_goes_yes) }
+    let divided = std.tasks.par_map(shares(rows.len())) { share => divide(codes, rows[share.from..share.to], bucket_goes_yes) }
+    let yes_rows = divided.fold(0u64) { sum, part => sum + part.yes.len() }
+    let whole = Divided { yes: Vec.with_capacity(yes_rows), no: Vec.with_capacity(rows.len() - yes_rows) }
     for part in divided {
         whole.yes.append_copy(part.yes)
         whole.no.append_copy(part.no)

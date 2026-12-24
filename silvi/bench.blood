@@ -89,11 +89,7 @@ priv fn BenchData.run(data: BenchData, step: BenchLook.Step) needs { std.tasks.T
         .HistogramHalfTheRows => data.histograms(data.half_the_rows),
         .HistogramOnEveryCore => {
             let counted = std.tasks.par_map(shares(data.every_row.len())) { share => data.share_histograms(data.every_row[share.from..share.to]) }
-            let whole = counted[0].clone()
-            for part in counted[1..] {
-                for feature in 0..whole.len() { add(mut whole[feature], part[feature]) }
-            }
-            let _ = whole[0][0].rows.black_box()
+            let _ = added_in_order(move counted)[0][0].rows.black_box()
         }
         .BestCut => {
             let found: u64 = 0
