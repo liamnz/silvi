@@ -10,7 +10,7 @@ test "predicting the rows a model learned from gives the loss the fit reported" 
     provide { std.tasks.PoolTasks } {
         let fit = towns_model(6)?
         let predicted = Table.parse_csv(TOWNS)?.predicted(fit.model, .None)?
-        let reported = fit.rounds[fit.rounds.len() - 1].loss
+        let reported = fit.model.fitted.rounds[fit.model.fitted.rounds.len() - 1].loss
         assert std.f64.abs((predicted.loss ?? 0.0) - reported) < 0.000000001
     }
 }
@@ -114,5 +114,14 @@ test "a model with a number too large to write down is not finite" {
     provide { std.tasks.PoolTasks } {
         let fit = Table.parse_csv("x,y\n1,1e308\n2,1e308\n3,-1e308\n4,1e308\n")?.fit("y", Fit.Options { trees: 1, min_rows: 1, held_out: .None })?
         assert !fit.model.is_finite()
+    }
+}
+
+test "predict recognises the rows a model was fitted on, and only those" {
+    provide { std.tasks.PoolTasks } {
+        let fit = towns_model(3)?
+        assert Table.parse_csv(TOWNS)?.predicted(fit.model, .None)?.scored_at_fit is .Some(_)
+        assert Table.parse_csv("town,size,price\na,1,11\n")?.predicted(fit.model, .None)?.scored_at_fit is .None
+        assert Table.parse_csv("town,size\na,1\n")?.predicted(fit.model, .None)?.scored_at_fit is .None
     }
 }

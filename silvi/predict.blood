@@ -7,6 +7,13 @@ pub struct Predicted {
     pub predictions: Vec<f64>
     pub outcomes: Option<Vec<f64>>
     pub loss: Option<f64>
+    pub scored_at_fit: Option<Predicted.ScoredAtFit>
+}
+
+@derive(Copy) pub struct Predicted.ScoredAtFit {
+    pub learned_from: u64
+    pub held_out: u64
+    pub held_out_loss: Option<f64>
 }
 
 pub fn predict(data_path: str, model_path: str, trees: Option<u64>, save_to: Option<str>) -> Predicted needs { std.sys.Fs } fails { Error } {
@@ -27,11 +34,20 @@ pub fn Table.predicted(table: Table, model: Model, trees: Option<u64>) -> Predic
     }
     let predictions = model.predict(table, used)?
     let outcomes: Option<Vec<f64>> = .None
+    let scored_at_fit: Option<Predicted.ScoredAtFit> = .None
     for column in table.columns {
-        if column.name == model.outcome && column.values is .Numbers(actual) { outcomes = .Some(actual.clone()) }
+        if column.name != model.outcome { continue }
+        let .Numbers(actual) = column.values else { continue }
+        outcomes = .Some(actual.clone())
+        if outcomes_digest(column) == model.fitted.outcomes_digest {
+            scored_at_fit = .Some(Predicted.ScoredAtFit {
+                learned_from: model.fitted.rows, held_out: model.fitted.held_out_rows,
+                held_out_loss: model.fitted.rounds[used].held_out_loss,
+            })
+        }
     }
     let loss: Option<f64> = if outcomes is .Some(actual) { mean_squared_miss(predictions, actual) } else { .None }
-    Predicted { outcome: model.outcome.clone(), trees: used, trees_in_model, predictions, outcomes, loss }
+    Predicted { outcome: model.outcome.clone(), trees: used, trees_in_model, predictions, outcomes, loss, scored_at_fit }
 }
 
 priv fn mean_squared_miss(predictions: [f64], actual: [f64]) -> Option<f64> {

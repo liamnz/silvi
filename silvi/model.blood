@@ -12,12 +12,25 @@ pub const MODEL_FORMAT: u64 = 1
     pub holds: Model.Holds
 }
 
+@derive(std.Json) pub struct Model.Fitted {
+    pub rows: u64
+    pub held_out_rows: u64
+    pub outcomes_digest: u64
+    pub rounds: Vec<Fit.Round>
+}
+
+pub fn outcomes_digest(outcome: Column) -> u64 {
+    let .Numbers(outcomes) = outcome.values else { return 0 }
+    outcomes.fold(outcomes.len()) { digest, y => std.hash.mix64(digest ^ std.f64.to_bits(y)) }
+}
+
 @derive(std.Json) pub struct Model {
     pub format: u64
     pub outcome: str
     pub options: Fit.Options
     pub features: Vec<Model.Feature>
     pub ensemble: Ensemble
+    pub fitted: Model.Fitted
 }
 
 pub fn Training.model_features(training: Training) -> Vec<Model.Feature> {
@@ -52,6 +65,7 @@ pub fn Model.parse_json(text: [u8]) -> Model fails { Error } {
             advice: "Fit the model again with this version of silvi.",
         }
     }
+    if model.fitted.rounds.len() != model.ensemble.trees.len() + 1 { fail not_a_model("its record of the fit doesn't match its trees") }
     for tree in model.ensemble.trees {
         if !tree.grows_downward() { fail not_a_model("one of its trees doesn't lead down to leaves") }
         for node in tree.nodes {

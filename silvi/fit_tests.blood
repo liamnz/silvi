@@ -19,22 +19,22 @@ test "a fit starts from the average outcome" {
 test "each tree lowers the loss on the rows it learns from" {
     provide { std.tasks.PoolTasks } {
         let model = fitted(PLATEAUS, everything(5, 0.5))?
-        assert (for i in 1..model.rounds.len() { if model.rounds[i].loss >= model.rounds[i - 1].loss { break false } } else { true })
+        assert (for i in 1..model.model.fitted.rounds.len() { if model.model.fitted.rounds[i].loss >= model.model.fitted.rounds[i - 1].loss { break false } } else { true })
     }
 }
 
 test "with a full step one tree can fit simple data exactly" {
     provide { std.tasks.PoolTasks } {
         let model = fitted(PLATEAUS, everything(1, 1.0))?
-        assert model.rounds[1].loss == 0.0
+        assert model.model.fitted.rounds[1].loss == 0.0
     }
 }
 
 test "a step size scales how far each tree moves the predictions" {
     provide { std.tasks.PoolTasks } {
         let model = fitted("x,y\n1,0\n2,0\n3,10\n4,10\n", everything(1, 0.5))?
-        assert model.rounds[0].loss == 25.0
-        assert model.rounds[1].loss == 6.25
+        assert model.model.fitted.rounds[0].loss == 25.0
+        assert model.model.fitted.rounds[1].loss == 6.25
     }
 }
 
@@ -49,16 +49,16 @@ test "held-out rows are scored but not learned from" {
     provide { std.tasks.PoolTasks } {
         let csv = "x,y\n${std.text.join(["$i,$i" for i in 0..200], "\n")}\n"
         let model = fitted(csv, Fit.Options { trees: 3, min_rows: 1 })?
-        assert model.fit_rows + model.held_out_rows == 200
-        assert model.held_out_rows > 20
-        assert model.rounds[3].held_out_loss is .Some(_)
+        assert model.model.fitted.rows + model.model.fitted.held_out_rows == 200
+        assert model.model.fitted.held_out_rows > 20
+        assert model.model.fitted.rounds[3].held_out_loss is .Some(_)
     }
 }
 
 test "the same seed holds out the same rows" {
     provide { std.tasks.PoolTasks } {
         let csv = "x,y\n${std.text.join(["$i,$i" for i in 0..200], "\n")}\n"
-        assert fitted(csv, Fit.Options { trees: 1 })?.held_out_rows == fitted(csv, Fit.Options { trees: 1 })?.held_out_rows
+        assert fitted(csv, Fit.Options { trees: 1 })?.model.fitted.held_out_rows == fitted(csv, Fit.Options { trees: 1 })?.model.fitted.held_out_rows
     }
 }
 

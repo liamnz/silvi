@@ -13,18 +13,15 @@ namespace silvi
     pub trees: Vec<Tree>
 }
 
-@derive(Copy) pub struct Fit.Round {
+@derive(Copy, std.Json) pub struct Fit.Round {
     pub trees: u64
     pub loss: f64
     pub held_out_loss: Option<f64>
 }
 
 pub struct Fit {
-    pub fit_rows: u64
-    pub held_out_rows: u64
     pub without_outcome: u64
     pub model: Model
-    pub rounds: Vec<Fit.Round>
     pub skipped: Vec<Skipped>
 }
 
@@ -47,10 +44,15 @@ pub fn Table.fit(table: Table, outcome: str, options: Fit.Options) -> Fit needs 
         rounds.push(training.round(ensemble.trees.len()))
     }
     Fit {
-        fit_rows: training.fit_rows.len(), held_out_rows: training.held_out_rows.len(),
         without_outcome: training.without_outcome,
-        model: Model { format: MODEL_FORMAT, outcome: training.outcome, options, features: training.model_features(), ensemble },
-        rounds, skipped: training.skipped,
+        model: Model {
+            format: MODEL_FORMAT, outcome: training.outcome, options, features: training.model_features(), ensemble,
+            fitted: Model.Fitted {
+                rows: training.fit_rows.len(), held_out_rows: training.held_out_rows.len(),
+                outcomes_digest: outcomes_digest(table.column(outcome)?), rounds,
+            },
+        },
+        skipped: training.skipped,
     }
 }
 
@@ -88,9 +90,9 @@ priv fn Training.learn(mut training: Training, leaves: [Grown.Leaf]) {
     }
 }
 
-pub fn Fit.best_round(fit: Fit) -> Fit.Round {
-    let best = fit.rounds[0]
-    for round in fit.rounds {
+pub fn Model.Fitted.best_round(fitted: Model.Fitted) -> Fit.Round {
+    let best = fitted.rounds[0]
+    for round in fitted.rounds {
         if (round.held_out_loss ?? round.loss) < (best.held_out_loss ?? best.loss) { best = round }
     }
     best

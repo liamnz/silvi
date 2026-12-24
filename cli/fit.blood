@@ -7,11 +7,11 @@ priv fn fit(file: str, outcome: str, options: silvi.Fit.Options, save_to: str) -
     let fitted = silvi.fit(file, outcome, options, save_to)?
     let took = duration(timer)
     let grown = fitted.model.ensemble.trees.len()
-    let has_held_out = fitted.held_out_rows > 0
+    let has_held_out = fitted.model.fitted.held_out_rows > 0
 
     let out = "Fitting ${fitted.model.outcome} from $file\n"
-    out.push("${rows(fitted.fit_rows)} to learn from")
-    if has_held_out { out.push(", ${rows(fitted.held_out_rows)} held out to check on") }
+    out.push("${rows(fitted.model.fitted.rows)} to learn from")
+    if has_held_out { out.push(", ${rows(fitted.model.fitted.held_out_rows)} held out to check on") }
     if fitted.without_outcome > 0 { out.push(", ${rows(fitted.without_outcome)} left out for having no outcome") }
     out.push("\n\n")
     out.push("  trees  typical miss")
@@ -19,8 +19,8 @@ priv fn fit(file: str, outcome: str, options: silvi.Fit.Options, save_to: str) -
     out.push("\n  ─────  ────────────")
     if has_held_out { out.push("  ────────────────") }
     out.push("\n")
-    let first = std.f64.sqrt(fitted.rounds[0].held_out_loss ?? fitted.rounds[0].loss)
-    for round in fitted.rounds {
+    let first = std.f64.sqrt(fitted.model.fitted.rounds[0].held_out_loss ?? fitted.model.fitted.rounds[0].loss)
+    for round in fitted.model.fitted.rounds {
         if !ROUNDS_SHOWN.any({ shown => shown == round.trees }) && round.trees != grown { continue }
         out.push("  ${right(count(round.trees), 5)}  ${right(number(std.f64.sqrt(round.loss)), 12)}")
         if round.held_out_loss is .Some(loss) {
@@ -40,7 +40,7 @@ priv fn fit(file: str, outcome: str, options: silvi.Fit.Options, save_to: str) -
     } else if grown < options.trees {
         out.push("silvi stopped early: after ${count(grown)} trees no question removed any more loss.\n")
     }
-    let best = fitted.best_round()
+    let best = fitted.model.fitted.best_round()
     if has_held_out && best.trees < grown {
         out.push("The held-out miss was lowest at ${count(best.trees)} trees. After that, more trees fitted the rows they learned from better, but not new rows.\n")
     }
