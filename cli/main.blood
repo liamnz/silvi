@@ -1,7 +1,7 @@
 namespace silvi_cli
 
 @derive(cli.Command)
-@cli.Command(name: "silvi", about: "Gradient boosted trees that show their work.", version: "0.0.1", after_help: "These commands look inside one stage of building a model, on your data.\nNot built yet: fit, predict, tune, explain, report.")
+@cli.Command(name: "silvi", about: "Gradient boosted trees that show their work.", version: "0.0.1", after_help: "These commands look inside one stage of building a model, on your data.\nNot built yet: predict, tune, explain, report.")
 pub enum Command {
     @cli.Command(help: "What silvi reads from a file: every column and its type")
     Columns {
@@ -39,6 +39,25 @@ pub enum Command {
         @cli.Command(help: "The fewest rows a split may leave on either side", default: "20", value_name: "N")
         min_rows: u64,
     },
+    @cli.Command(help: "Fit a model: many small trees, each correcting the ones before")
+    Fit {
+        @cli.Command(positional: true, help: "A CSV file whose first row names the columns", value_name: "FILE")
+        file: str,
+        @cli.Command(help: "The column to predict. It must hold numbers", value_name: "COLUMN")
+        outcome: str,
+        @cli.Command(help: "How many trees to grow", default: "100", value_name: "N")
+        trees: u64,
+        @cli.Command(help: "How far each tree moves the predictions, above 0 and at most 1", default: "0.1", value_name: "SIZE")
+        step_size: f64,
+        @cli.Command(help: "The most leaves a tree may have", default: "31", value_name: "N")
+        leaves: u64,
+        @cli.Command(help: "The fewest rows a split may leave on either side", default: "20", value_name: "N")
+        min_rows: u64,
+        @cli.Command(help: "The share of rows held out to check the model on, from 0 to 0.9", default: "0.2", value_name: "SHARE")
+        held_out: f64,
+        @cli.Command(help: "Picks which rows are held out. The same seed gives the same model", default: "1", value_name: "N")
+        seed: u64,
+    },
     @cli.Command(help: "How fast the kernel is on this machine")
     Bench {
         @cli.Command(help: "How many made-up rows to use", default: "1000000", value_name: "N")
@@ -75,6 +94,9 @@ pub fn run(command: Command) -> str needs { std.sys.Fs, std.sys.Clock } fails { 
         .Bins { file, column, buckets, all } => bins(file, column, buckets, all)?,
         .Split { file, outcome, min_rows } => split(file, outcome, min_rows)?,
         .Tree { file, outcome, leaves, min_rows } => tree(file, outcome, leaves, min_rows)?,
+        .Fit { file, outcome, trees, step_size, leaves, min_rows, held_out, seed } => fit(file, outcome, silvi.Fit.Options {
+            trees, step_size, max_leaves: leaves, min_rows, held_out: silvi.HeldOut { share: held_out, seed },
+        })?,
         .Bench { rows, features, repeats } => bench(rows, features, repeats)?,
     }
 }

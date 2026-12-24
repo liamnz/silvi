@@ -13,10 +13,7 @@ pub struct Binned {
 }
 
 pub fn Binned.value_buckets(binned: Binned) -> u64 {
-    match binned.bins {
-        .Cuts(cuts) => cuts.len() + 1,
-        .Levels(levels) => levels.len(),
-    }
+    binned.bins.value_buckets()
 }
 
 @derive(Copy) pub struct TooManyLevels {
@@ -25,19 +22,36 @@ pub fn Binned.value_buckets(binned: Binned) -> u64 {
 }
 
 pub fn Column.binned(column: Column, limit: u64) -> Binned fails { TooManyLevels } requires limit >= 2 && limit <= BUCKET_LIMIT {
+    let bins = column.bins(limit)?
+    let codes = bins.codes(column)
+    Binned { bins, codes }
+}
+
+pub fn Column.bins(column: Column, limit: u64) -> Bins fails { TooManyLevels } requires limit >= 2 && limit <= BUCKET_LIMIT {
+    match column.values {
+        .Numbers(numbers) => .Cuts(cuts_for(numbers, limit)),
+        .Text { levels, .. } => {
+            if levels.len() > limit { fail TooManyLevels { levels: levels.len(), limit } }
+            .Levels(levels.clone())
+        }
+    }
+}
+
+pub fn Bins.value_buckets(bins: Bins) -> u64 {
+    match bins {
+        .Cuts(cuts) => cuts.len() + 1,
+        .Levels(levels) => levels.len(),
+    }
+}
+
+pub fn Bins.codes(bins: Bins, column: Column) -> Vec<u8> {
+    let missing_bucket = bins.value_buckets().to_u8()
     match column.values {
         .Numbers(numbers) => {
-            let cuts = cuts_for(numbers, limit)
-            let missing_bucket = (cuts.len() + 1).to_u8()
-            let codes = [if std.f64.is_nan(x) { missing_bucket } else { bucket_of(cuts, x) } for x in numbers]
-            Binned { bins: .Cuts(cuts), codes }
+            let .Cuts(cuts) = bins else { return Vec.filled(numbers.len(), missing_bucket) }
+            [if std.f64.is_nan(x) { missing_bucket } else { bucket_of(cuts, x) } for x in numbers]
         }
-        .Text { codes, levels } => {
-            if levels.len() > limit { fail TooManyLevels { levels: levels.len(), limit } }
-            let missing_bucket = levels.len().to_u8()
-            let buckets = [if code is .Some(level) { level.to_u8() } else { missing_bucket } for code in codes]
-            Binned { bins: .Levels(levels.clone()), codes: buckets }
-        }
+        .Text { codes, .. } => [if code is .Some(level) && level.to_u64() < bins.value_buckets() { level.to_u8() } else { missing_bucket } for code in codes],
     }
 }
 

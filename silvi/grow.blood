@@ -56,7 +56,7 @@ pub fn Training.choice(training: Training, feature: u64, rows: [u64], min_rows: 
         no: if yes_half == .First { cut.second } else { cut.first },
         missing_rows: sums[missing_bucket].rows,
         missing_go,
-        loss_removed: cut.loss_removed / training.rows.to_f64(),
+        loss_removed: cut.loss_removed / training.fit_rows.len().to_f64(),
         bucket_goes_yes,
     })
 }
@@ -114,26 +114,36 @@ pub fn Tree.leaves(tree: Tree) -> u64 {
     tree.nodes.count { node => node is .Leaf { .. } }
 }
 
+pub struct Grown {
+    pub tree: Tree
+    pub leaves: Vec<Grown.Leaf>
+}
+
+pub struct Grown.Leaf {
+    pub node: Tree.NodeId
+    pub fit_rows: Vec<u64>
+    pub held_out_rows: Vec<u64>
+}
+
 priv struct Growing {
-    node: Tree.NodeId
-    rows: Vec<u64>
+    leaf: Grown.Leaf
     choice: Choice
 }
 
-pub fn Training.grow(training: Training, max_leaves: u64, min_rows: u64) -> Tree requires max_leaves >= 1 && min_rows >= 1 {
-    let rows = training.all_rows()
-    let tree = Tree { nodes: [] }
-    let root = tree.add_leaf(total(rows, training.residuals, training.weights))
+pub fn Training.grow(training: Training, max_leaves: u64, min_rows: u64) -> Grown requires max_leaves >= 1 && min_rows >= 1 {
+    let grown = Grown { tree: Tree { nodes: [] }, leaves: [] }
+    let root = grown.tree.add_leaf(total(training.fit_rows, training.residuals, training.weights))
     let growing: Vec<Growing> = []
-    training.consider(mut growing, root, move rows, min_rows)
+    training.consider(mut grown, mut growing, Grown.Leaf { node: root, fit_rows: training.fit_rows.clone(), held_out_rows: training.held_out_rows.clone() }, min_rows)
     let leaves: u64 = 1
     while leaves < max_leaves {
-        let .Some(leaf) = take_most_promising(mut growing) else { break }
-        let choice = leaf.choice
-        let divided = divide(training.features[choice.feature].binned.codes, leaf.rows, choice.bucket_goes_yes)
-        let yes = tree.add_leaf(choice.yes)
-        let no = tree.add_leaf(choice.no)
-        tree.nodes[leaf.node.raw.to_u64()] = .Split {
+        let .Some(Growing { leaf, choice }) = take_most_promising(mut growing) else { break }
+        let codes = training.features[choice.feature].binned.codes
+        let fit = divide(codes, leaf.fit_rows, choice.bucket_goes_yes)
+        let held_out = divide(codes, leaf.held_out_rows, choice.bucket_goes_yes)
+        let yes = grown.tree.add_leaf(choice.yes)
+        let no = grown.tree.add_leaf(choice.no)
+        grown.tree.nodes[leaf.node.raw.to_u64()] = .Split {
             column: training.features[choice.feature].name.clone(),
             question: choice.question,
             rows: choice.yes.rows + choice.no.rows,
@@ -144,16 +154,19 @@ pub fn Training.grow(training: Training, max_leaves: u64, min_rows: u64) -> Tree
             yes,
             no,
         }
-        training.consider(mut growing, yes, move divided.yes, min_rows)
-        training.consider(mut growing, no, move divided.no, min_rows)
+        training.consider(mut grown, mut growing, Grown.Leaf { node: yes, fit_rows: fit.yes, held_out_rows: held_out.yes }, min_rows)
+        training.consider(mut grown, mut growing, Grown.Leaf { node: no, fit_rows: fit.no, held_out_rows: held_out.no }, min_rows)
         leaves += 1
     }
-    tree
+    for unfinished in move growing { grown.leaves.push(unfinished.leaf) }
+    grown
 }
 
-priv fn Training.consider(training: Training, mut growing: Vec<Growing>, node: Tree.NodeId, move rows: Vec<u64>, min_rows: u64) {
-    if move training.best_choice(rows, min_rows) is .Some(choice) {
-        growing.push(Growing { node, rows, choice })
+priv fn Training.consider(training: Training, mut grown: Grown, mut growing: Vec<Growing>, move leaf: Grown.Leaf, min_rows: u64) {
+    if move training.best_choice(leaf.fit_rows, min_rows) is .Some(choice) {
+        growing.push(Growing { leaf, choice })
+    } else {
+        grown.leaves.push(leaf)
     }
 }
 
@@ -182,18 +195,14 @@ pub fn tree(path: str, outcome: str, max_leaves: u64, min_rows: u64) -> TreeLook
 
 pub fn Table.tree_look(table: Table, outcome: str, max_leaves: u64, min_rows: u64) -> TreeLook fails { Error } {
     validate_min_rows(min_rows)?
-    if max_leaves < 2 {
-        fail Error {
-            message: "A tree needs at least 2 leaves, but the most allowed was $max_leaves.",
-            advice: "One question makes 2 leaves. LightGBM's usual setting is 31.",
-        }
-    }
-    let training = table.training(outcome)?
-    let tree = training.grow(max_leaves, min_rows)
+    validate_max_leaves(max_leaves)?
+    let training = table.training(outcome, HeldOut.none())?
+    let tree = training.grow(max_leaves, min_rows).tree
+    let loss = training.loss()
     TreeLook {
-        outcome: training.outcome, rows: training.rows, without_outcome: training.without_outcome,
-        start: training.start, loss: training.loss,
-        loss_after: std.num.max(training.loss - tree.loss_removed(), 0.0),
+        outcome: training.outcome, rows: training.fit_rows.len(), without_outcome: training.without_outcome,
+        start: training.start, loss,
+        loss_after: std.num.max(loss - tree.loss_removed(), 0.0),
         tree, skipped: training.skipped,
     }
 }

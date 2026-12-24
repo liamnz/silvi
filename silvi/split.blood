@@ -31,13 +31,13 @@ pub fn split(path: str, outcome: str, min_rows: u64) -> SplitLook needs { std.sy
 
 pub fn Table.split_look(table: Table, outcome: str, min_rows: u64) -> SplitLook fails { Error } {
     validate_min_rows(min_rows)?
-    let training = table.training(outcome)?
-    let rows = training.all_rows()
+    let training = table.training(outcome, HeldOut.none())?
+    let loss = training.loss()
     let candidates: Vec<SplitLook.Candidate> = []
     let without_cut: Vec<Skipped> = []
     for feature in 0..training.features.len() {
         let column = training.features[feature].name.clone()
-        if move training.choice(feature, rows, min_rows) is .Some(choice) {
+        if move training.choice(feature, training.fit_rows, min_rows) is .Some(choice) {
             candidates.push(SplitLook.Candidate {
                 column,
                 question: choice.question,
@@ -45,7 +45,7 @@ pub fn Table.split_look(table: Table, outcome: str, min_rows: u64) -> SplitLook 
                 no: SplitLook.Side { rows: choice.no.rows, prediction: training.start + choice.no.mean_residual() },
                 missing_rows: choice.missing_rows,
                 missing_go: choice.missing_go,
-                loss: std.num.max(training.loss - choice.loss_removed, 0.0),
+                loss: std.num.max(loss - choice.loss_removed, 0.0),
             })
         } else {
             without_cut.push(Skipped { column, reason: .NoAllowedCut })
@@ -55,7 +55,7 @@ pub fn Table.split_look(table: Table, outcome: str, min_rows: u64) -> SplitLook 
     let skipped = training.skipped
     skipped.append_move(move without_cut)
     SplitLook {
-        outcome: training.outcome, rows: training.rows, without_outcome: training.without_outcome,
-        start: training.start, loss: training.loss, candidates, skipped,
+        outcome: training.outcome, rows: training.fit_rows.len(), without_outcome: training.without_outcome,
+        start: training.start, loss, candidates, skipped,
     }
 }
