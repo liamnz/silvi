@@ -59,3 +59,12 @@ test "dividing rows that all go one way leaves the other side empty" {
     assert divided.yes == [0, 1, 2]
     assert divided.no.is_empty()
 }
+
+test "a parent's histogram less one child's is the other child's" {
+    let parent = histogram([0, 1, 0, 1], [0, 1, 2, 3], [1.0, 2.0, 3.0, 4.0], [1.0, 1.0, 1.0, 1.0], 2)
+    let child = histogram([0, 1, 0, 1], [0, 1], [1.0, 2.0, 3.0, 4.0], [1.0, 1.0, 1.0, 1.0], 2)
+    let other = remainder(parent, child)
+    assert other[0].rows == 1
+    assert other[0].weighted_residual == 3.0
+    assert other[1].weighted_residual == 4.0
+}

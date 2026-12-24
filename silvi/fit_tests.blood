@@ -2,7 +2,7 @@ namespace silvi
 
 priv const PLATEAUS: str = "x,y\n1,0\n2,0\n3,10\n4,10\n5,50\n6,50\n7,50\n8,50\n"
 
-priv fn fitted(csv: str, options: Fit.Options) -> Fit fails { Error } {
+priv fn fitted(csv: str, options: Fit.Options) -> Fit needs { std.tasks.Tasks } fails { Error } {
     Table.parse_csv(csv)?.fit("y", options)?
 }
 
@@ -11,52 +11,69 @@ priv fn everything(trees: u64, step_size: f64) -> Fit.Options {
 }
 
 test "a fit starts from the average outcome" {
-    assert fitted(PLATEAUS, everything(1, 1.0))?.ensemble.start == 27.5
+    provide { std.tasks.PoolTasks } {
+        assert fitted(PLATEAUS, everything(1, 1.0))?.ensemble.start == 27.5
+    }
 }
 
 test "each tree lowers the loss on the rows it learns from" {
-    let model = fitted(PLATEAUS, everything(5, 0.5))?
-    assert (for i in 1..model.rounds.len() { if model.rounds[i].loss >= model.rounds[i - 1].loss { break false } } else { true })
+    provide { std.tasks.PoolTasks } {
+        let model = fitted(PLATEAUS, everything(5, 0.5))?
+        assert (for i in 1..model.rounds.len() { if model.rounds[i].loss >= model.rounds[i - 1].loss { break false } } else { true })
+    }
 }
 
 test "with a full step one tree can fit simple data exactly" {
-    let model = fitted(PLATEAUS, everything(1, 1.0))?
-    assert model.rounds[1].loss == 0.0
+    provide { std.tasks.PoolTasks } {
+        let model = fitted(PLATEAUS, everything(1, 1.0))?
+        assert model.rounds[1].loss == 0.0
+    }
 }
 
 test "a step size scales how far each tree moves the predictions" {
-    let model = fitted("x,y\n1,0\n2,0\n3,10\n4,10\n", everything(1, 0.5))?
-    assert model.rounds[0].loss == 25.0
-    assert model.rounds[1].loss == 6.25
+    provide { std.tasks.PoolTasks } {
+        let model = fitted("x,y\n1,0\n2,0\n3,10\n4,10\n", everything(1, 0.5))?
+        assert model.rounds[0].loss == 25.0
+        assert model.rounds[1].loss == 6.25
+    }
 }
 
 test "fitting stops when no tree can remove more loss" {
-    let model = fitted(PLATEAUS, everything(50, 1.0))?
-    assert model.ensemble.trees.len() == 1
+    provide { std.tasks.PoolTasks } {
+        let model = fitted(PLATEAUS, everything(50, 1.0))?
+        assert model.ensemble.trees.len() == 1
+    }
 }
 
 test "held-out rows are scored but not learned from" {
-    let csv = "x,y\n${std.text.join(["$i,$i" for i in 0..200], "\n")}\n"
-    let model = fitted(csv, Fit.Options { trees: 3, min_rows: 1 })?
-    assert model.fit_rows + model.held_out_rows == 200
-    assert model.held_out_rows > 20
-    assert model.rounds[3].held_out_loss is .Some(_)
+    provide { std.tasks.PoolTasks } {
+        let csv = "x,y\n${std.text.join(["$i,$i" for i in 0..200], "\n")}\n"
+        let model = fitted(csv, Fit.Options { trees: 3, min_rows: 1 })?
+        assert model.fit_rows + model.held_out_rows == 200
+        assert model.held_out_rows > 20
+        assert model.rounds[3].held_out_loss is .Some(_)
+    }
 }
 
 test "the same seed holds out the same rows" {
-    let csv = "x,y\n${std.text.join(["$i,$i" for i in 0..200], "\n")}\n"
-    assert fitted(csv, Fit.Options { trees: 1 })?.held_out_rows == fitted(csv, Fit.Options { trees: 1 })?.held_out_rows
+    provide { std.tasks.PoolTasks } {
+        let csv = "x,y\n${std.text.join(["$i,$i" for i in 0..200], "\n")}\n"
+        assert fitted(csv, Fit.Options { trees: 1 })?.held_out_rows == fitted(csv, Fit.Options { trees: 1 })?.held_out_rows
+    }
 }
 
 test "a step size of zero is an error" {
-    let table = Table.parse_csv(PLATEAUS)?
-    assert (try table.fit("y", everything(1, 0.0))).is_err()
+    provide { std.tasks.PoolTasks } {
+        assert (try fitted(PLATEAUS, everything(1, 0.0))).is_err()
+    }
 }
 
 test "a text value seen only in held-out rows is treated as missing" {
-    let fitted_on = Column { name: "town", values: .Text { codes: [.Some(0), .Some(0)], levels: ["a", "b"] }, missing: 0 }
-    let scored_on = Column { name: "town", values: .Text { codes: [.Some(0), .Some(1)], levels: ["a", "b"] }, missing: 0 }
-    let bins = fitted_on.bins(255)?
-    assert bins.value_buckets() == 1
-    assert bins.codes(scored_on) == [0, 1]
+    provide { std.tasks.PoolTasks } {
+        let fitted_on = Column { name: "town", values: .Text { codes: [.Some(0), .Some(0)], levels: ["a", "b"] }, missing: 0 }
+        let scored_on = Column { name: "town", values: .Text { codes: [.Some(0), .Some(1)], levels: ["a", "b"] }, missing: 0 }
+        let bins = fitted_on.bins(255)?
+        assert bins.value_buckets() == 1
+        assert bins.codes(scored_on) == [0, 1]
+    }
 }

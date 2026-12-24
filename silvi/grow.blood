@@ -26,9 +26,18 @@ pub struct Choice {
     pub bucket_goes_yes: Vec<bool>
 }
 
-pub fn Training.choice(training: Training, feature: u64, rows: [u64], min_rows: u64) -> Option<Choice> requires min_rows >= 1 {
+pub fn Training.histogram(training: Training, feature: u64, rows: [u64]) -> Vec<Sums> {
     let binned = training.features[feature].binned
-    let sums = histogram(binned.codes, rows, training.residuals, training.weights, binned.value_buckets() + 1)
+    histogram(binned.codes, rows, training.residuals, training.weights, binned.value_buckets() + 1)
+}
+
+pub fn Training.histograms(training: Training, rows: [u64]) -> Vec<Vec<Sums>> needs { std.tasks.Tasks } {
+    let features = [feature for feature in 0..training.features.len()]
+    std.tasks.par_map(features) { feature => training.histogram(feature, rows) }
+}
+
+pub fn Training.choice(training: Training, feature: u64, sums: [Sums], min_rows: u64) -> Option<Choice> requires min_rows >= 1 {
+    let binned = training.features[feature].binned
     let missing_bucket = sums.len() - 1
     let order = match binned.bins {
         .Cuts(_) => [bucket for bucket in 0..missing_bucket],
@@ -61,10 +70,10 @@ pub fn Training.choice(training: Training, feature: u64, rows: [u64], min_rows: 
     })
 }
 
-pub fn Training.best_choice(training: Training, rows: [u64], min_rows: u64) -> Option<Choice> requires min_rows >= 1 {
+pub fn Training.best_choice(training: Training, histograms: [Vec<Sums>], min_rows: u64) -> Option<Choice> requires min_rows >= 1 {
     let best: Option<Choice> = .None
-    for feature in 0..training.features.len() {
-        let .Some(choice) = training.choice(feature, rows, min_rows) else { continue }
+    for feature in 0..histograms.len() {
+        let .Some(choice) = training.choice(feature, histograms[feature], min_rows) else { continue }
         if choice.loss_removed > (if best is .Some(leader) { leader.loss_removed } else { 0.0 }) {
             best = .Some(choice)
         }
@@ -128,23 +137,31 @@ pub struct Grown.Leaf {
 
 priv struct Growing {
     priv leaf: Grown.Leaf
+    priv histograms: Vec<Vec<Sums>>
     priv choice: Choice
 }
 
-pub fn Training.grow(training: Training, max_leaves: u64, min_rows: u64) -> Grown requires max_leaves >= 1 && min_rows >= 1 {
+pub fn Training.grow(training: Training, max_leaves: u64, min_rows: u64) -> Grown needs { std.tasks.Tasks } requires max_leaves >= 1 && min_rows >= 1 {
     let grown = Grown { tree: Tree { nodes: [] }, leaves: [] }
     let root_sums = total(training.fit_rows, training.residuals, training.weights)
-    let root = grown.tree.add_leaf(root_sums)
+    let root = Grown.Leaf {
+        node: grown.tree.add_leaf(root_sums), value: root_sums.mean_residual(),
+        fit_rows: training.fit_rows.clone(), held_out_rows: training.held_out_rows.clone(),
+    }
     let growing: Vec<Growing> = []
-    training.consider(mut grown, mut growing, Grown.Leaf { node: root, value: root_sums.mean_residual(), fit_rows: training.fit_rows.clone(), held_out_rows: training.held_out_rows.clone() }, min_rows)
+    let root_histograms = training.histograms(root.fit_rows)
+    training.consider(mut grown, mut growing, move root, move root_histograms, min_rows)
     let leaves: u64 = 1
     while leaves < max_leaves {
-        let .Some(Growing { leaf, choice }) = take_most_promising(mut growing) else { break }
+        let .Some(Growing { leaf, histograms, choice }) = take_most_promising(mut growing) else { break }
         let codes = training.features[choice.feature].binned.codes
         let fit = divide(codes, leaf.fit_rows, choice.bucket_goes_yes)
         let held_out = divide(codes, leaf.held_out_rows, choice.bucket_goes_yes)
-        let yes = grown.tree.add_leaf(choice.yes)
-        let no = grown.tree.add_leaf(choice.no)
+        let yes_is_smaller = fit.yes.len() <= fit.no.len()
+        let smaller = training.histograms(if yes_is_smaller { fit.yes } else { fit.no })
+        let larger = [remainder(histograms[feature], smaller[feature]) for feature in 0..histograms.len()]
+        let yes = Grown.Leaf { node: grown.tree.add_leaf(choice.yes), value: choice.yes.mean_residual(), fit_rows: fit.yes, held_out_rows: held_out.yes }
+        let no = Grown.Leaf { node: grown.tree.add_leaf(choice.no), value: choice.no.mean_residual(), fit_rows: fit.no, held_out_rows: held_out.no }
         grown.tree.nodes[leaf.node.raw.to_u64()] = .Split {
             column: training.features[choice.feature].name.clone(),
             question: choice.question,
@@ -153,20 +170,25 @@ pub fn Training.grow(training: Training, max_leaves: u64, min_rows: u64) -> Grow
             missing_go: choice.missing_go,
             loss_removed: choice.loss_removed,
             grown: leaves,
-            yes,
-            no,
+            yes: yes.node,
+            no: no.node,
         }
-        training.consider(mut grown, mut growing, Grown.Leaf { node: yes, value: choice.yes.mean_residual(), fit_rows: fit.yes, held_out_rows: held_out.yes }, min_rows)
-        training.consider(mut grown, mut growing, Grown.Leaf { node: no, value: choice.no.mean_residual(), fit_rows: fit.no, held_out_rows: held_out.no }, min_rows)
+        if yes_is_smaller {
+            training.consider(mut grown, mut growing, move yes, move smaller, min_rows)
+            training.consider(mut grown, mut growing, move no, move larger, min_rows)
+        } else {
+            training.consider(mut grown, mut growing, move yes, move larger, min_rows)
+            training.consider(mut grown, mut growing, move no, move smaller, min_rows)
+        }
         leaves += 1
     }
     for unfinished in move growing { grown.leaves.push(unfinished.leaf) }
     grown
 }
 
-priv fn Training.consider(training: Training, mut grown: Grown, mut growing: Vec<Growing>, move leaf: Grown.Leaf, min_rows: u64) {
-    if move training.best_choice(leaf.fit_rows, min_rows) is .Some(choice) {
-        growing.push(Growing { leaf, choice })
+priv fn Training.consider(training: Training, mut grown: Grown, mut growing: Vec<Growing>, move leaf: Grown.Leaf, move histograms: Vec<Vec<Sums>>, min_rows: u64) {
+    if move training.best_choice(histograms, min_rows) is .Some(choice) {
+        growing.push(Growing { leaf, histograms, choice })
     } else {
         grown.leaves.push(leaf)
     }
@@ -192,11 +214,11 @@ pub struct TreeLook {
     pub skipped: Vec<Skipped>
 }
 
-pub fn tree(path: str, outcome: str, max_leaves: u64, min_rows: u64) -> TreeLook needs { std.sys.Fs } fails { Error } {
+pub fn tree(path: str, outcome: str, max_leaves: u64, min_rows: u64) -> TreeLook needs { std.sys.Fs, std.tasks.Tasks } fails { Error } {
     read(path)?.tree_look(outcome, max_leaves, min_rows)?
 }
 
-pub fn Table.tree_look(table: Table, outcome: str, max_leaves: u64, min_rows: u64) -> TreeLook fails { Error } {
+pub fn Table.tree_look(table: Table, outcome: str, max_leaves: u64, min_rows: u64) -> TreeLook needs { std.tasks.Tasks } fails { Error } {
     validate_min_rows(min_rows)?
     validate_max_leaves(max_leaves)?
     let training = table.training(outcome, .None)?

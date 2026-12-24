@@ -1,8 +1,8 @@
 namespace silvi_cli
 
-priv fn bench(rows: u64, features: u64, repeats: u64) -> str needs { std.sys.Clock } fails { silvi.Error } {
+priv fn bench(rows: u64, features: u64, repeats: u64) -> str needs { std.sys.Clock, std.tasks.Tasks } fails { silvi.Error } {
     let look = silvi.bench(rows, features, repeats)?
-    let out = "The kernel on this machine: ${count(look.rows)} made-up rows, ${count(look.features)} features, fastest of ${count(look.repeats)} runs\n\n"
+    let out = "The kernel on this machine: ${count(look.rows)} made-up rows, ${count(look.features)} features, fastest of ${count(look.repeats)} runs, ${if look.cores == 1 { "1 core" } else { "${count(look.cores)} cores" }}\n\n"
     out.push("  step                             time      each\n")
     out.push("  ──────────────────────────  ─────────  ────────\n")
     for timing in look.timings {
@@ -16,6 +16,7 @@ priv fn step_name(step: silvi.BenchLook.Step) -> str {
     match step {
         .HistogramEveryRow => "histogram of every row",
         .HistogramHalfTheRows => "histogram of half the rows",
+        .HistogramOnEveryCore => "histogram on every core",
         .BestCut => "best cut in a histogram",
         .Divide => "divide rows in two",
     }
@@ -23,7 +24,7 @@ priv fn step_name(step: silvi.BenchLook.Step) -> str {
 
 priv fn item_name(step: silvi.BenchLook.Step) -> str {
     match step {
-        .HistogramEveryRow | .HistogramHalfTheRows => "row and feature",
+        .HistogramEveryRow | .HistogramHalfTheRows | .HistogramOnEveryCore => "row and feature",
         .BestCut => "bucket",
         .Divide => "row",
     }

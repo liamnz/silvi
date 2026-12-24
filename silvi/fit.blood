@@ -29,11 +29,11 @@ pub struct Fit {
     pub skipped: Vec<Skipped>
 }
 
-pub fn fit(path: str, outcome: str, options: Fit.Options) -> Fit needs { std.sys.Fs } fails { Error } {
+pub fn fit(path: str, outcome: str, options: Fit.Options) -> Fit needs { std.sys.Fs, std.tasks.Tasks } fails { Error } {
     read(path)?.fit(outcome, options)?
 }
 
-pub fn Table.fit(table: Table, outcome: str, options: Fit.Options) -> Fit fails { Error } {
+pub fn Table.fit(table: Table, outcome: str, options: Fit.Options) -> Fit needs { std.tasks.Tasks } fails { Error } {
     options.validate()?
     let training = table.training(outcome, options.held_out)?
     let ensemble = Ensemble { start: training.start, trees: [] }

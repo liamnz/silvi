@@ -73,7 +73,7 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Cloc
     try {
         let words = std.os.args()
         let command = cli.parse<Command>(if words.is_empty() { ["--help"] } else { words })?
-        std.sys.Stdio.write_out_or_broken_pipe(run(command)?)?
+        std.sys.Stdio.write_out_or_broken_pipe(provide { std.tasks.PoolTasks } { run(command)? })?
         0
     } catch {
         silvi.Error { message, advice } => {
@@ -88,7 +88,7 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Cloc
     }
 }
 
-pub fn run(command: Command) -> str needs { std.sys.Fs, std.sys.Clock } fails { silvi.Error } {
+pub fn run(command: Command) -> str needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } fails { silvi.Error } {
     match command {
         .Columns { file } => columns(file)?,
         .Bins { file, column, buckets, all } => bins(file, column, buckets, all)?,
