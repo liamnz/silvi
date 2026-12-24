@@ -4,26 +4,36 @@ A fast, transparent gradient boosted tree library and CLI, written from scratch 
 
 ## Status
 
-Just starting. Blood is an early pre-alpha, and silvi has no code yet.
+Just starting. Blood is an early pre-alpha, and so is silvi. So far silvi can read a CSV file and show what it found. Fitting a model comes next.
 
-## Build and test
+## Set up
 
-Install Blood from [blood-lang.org](https://blood-lang.org/), then:
+silvi is written in Blood, so you need the Blood compiler once. On macOS or Linux, run this in a terminal:
 
 ```
-blood test      # run the tests
-blood run       # build and run silvi
+curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh && sh install.sh
+export PATH="$HOME/.blood/bin:$PATH"
 ```
 
-These are Blood's standard commands. They'll be confirmed here once the first code lands.
+Add the `export` line to your shell's start-up file (`~/.zshrc` on a Mac) so `blood` is found in new terminals. macOS needs the Xcode Command Line Tools (`xcode-select --install`), and Linux needs Clang 16 or newer. On Windows, the simplest route is to use WSL and follow the Linux steps.
+
+Then get silvi and build it:
+
+```
+git clone https://github.com/liamnz/silvi && cd silvi
+blood build -o bin/silvi
+```
+
+That makes one program, `bin/silvi`. After pulling new changes, run `blood build -o bin/silvi` again. `blood test` runs the tests.
 
 ## Using silvi
 
 ```
-silvi fit houses.csv --outcome price     # train, then write houses.silvi and a report
-silvi predict houses.silvi new.csv      # predictions
-silvi --help                            # everything else
+bin/silvi --help                                     # the list of commands
+bin/silvi columns data/california_housing.csv        # what silvi reads from a file
 ```
+
+`data/california_housing.csv` is the California housing data from the 1990 census: 20,640 districts, with the median house value as the outcome.
 
 The CLI help is the manual. If something isn't clear from `--help`, that's a bug in the help.
 

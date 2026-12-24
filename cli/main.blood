@@ -1,0 +1,60 @@
+// The silvi command line. Each command reads its arguments, calls one library
+// function, and lays out what comes back. Nothing here does any modelling.
+namespace silvi.cli
+
+const VERSION: str = "0.0.1"
+
+const HELP: str = """
+silvi $VERSION: gradient boosted trees that show their work
+
+Usage: silvi <command> [arguments]
+
+Look inside. Each command shows one stage of building a model, on your data:
+  columns <file>                  What silvi reads from a file: every column and its type
+  bins <file> <column>            How one column is sorted into buckets
+  split <file> --outcome <name>   The best first question a tree can ask
+
+Not built yet: fit, predict, tune, explain, report
+
+Run "silvi <command> --help" for the details and an example.
+
+"""
+
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env } {
+    let result = try run(std.os.args())
+    match result {
+        .Ok(text) => {
+            std.sys.Stdio.write_out(text) catch { std.sys.IoError { .. } => return 1 }
+            0
+        }
+        .Err(problem) => {
+            std.sys.Stdio.eprintln("silvi: ${problem.what}\n  ${problem.try_this}")
+            1
+        }
+    }
+}
+
+/// Run one command and return what it prints.
+pub fn run(raw: Vec<str>) -> str needs { std.sys.Fs } fails { silvi.Problem } {
+    let args = read_args(raw)?
+    if args.command == "" {
+        if args.flags.contains("version") { return "silvi $VERSION\n" }
+        return HELP.replace("$$VERSION", VERSION)
+    }
+    if args.command == "columns" { return columns(args)? }
+    fail silvi.Problem {
+        what: "There is no command called \"${args.command}\".",
+        try_this: "The commands are: columns, bins, split. Run \"silvi --help\" to see what each does.",
+    }
+}
+
+/// The file argument every look-inside command starts with.
+fn file_of(args: Args, usage: str) -> str fails { silvi.Problem } {
+    if args.things.len() == 0 {
+        fail silvi.Problem {
+            what: "\"silvi ${args.command}\" needs a data file.",
+            try_this: "Usage: $usage",
+        }
+    }
+    args.things[0].clone()
+}

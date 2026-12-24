@@ -1,0 +1,19 @@
+// The Reader's front door: pick the right reader for a file and return a Table.
+namespace silvi
+
+/// Read a data file into a Table.
+pub fn read(path: str) -> Table needs { std.sys.Fs } fails { Problem } {
+    if path.ends_with(".arrow") || path.ends_with(".parquet") || path.ends_with(".vortex") {
+        fail Problem {
+            what: "silvi can't read this kind of file yet: $path",
+            try_this: "For now silvi reads CSV. Arrow, Parquet and Vortex are on the roadmap.",
+        }
+    }
+    let data = std.sys.Fs.read(path) catch {
+        std.sys.IoError { .. } => fail Problem {
+            what: "Can't open the file \"$path\".",
+            try_this: "Check the spelling, and that the path is right from the folder you are in.",
+        }
+    }
+    silvi.csv.parse(data)?
+}

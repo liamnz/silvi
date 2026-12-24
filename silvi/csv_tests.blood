@@ -1,0 +1,27 @@
+namespace silvi.csv
+
+test "reads numbers, text and missing cells" {
+    let t = parse("a,b,c\n1,x,\n2.5,\"y, z\",NA\n,x,3\n")?
+    assert t.rows == 3
+    assert t.columns.len() == 3
+    assert t.columns[0].kind == .Number
+    assert t.columns[0].numbers[1] == 2.5
+    assert t.columns[0].missing == 1
+    assert t.columns[1].kind == .Text
+    assert t.columns[1].levels.len() == 2
+    assert t.columns[1].levels[1] == "y, z"
+    assert t.columns[1].codes[2] == 0
+    assert t.columns[2].missing == 2
+}
+
+test "handles windows line endings, doubled quotes and no final newline" {
+    let t = parse("name,n\r\n\"say \"\"hi\"\"\",1\r\nb,2")?
+    assert t.rows == 2
+    assert t.columns[0].levels[0] == "say \"hi\""
+    assert t.columns[1].numbers[1] == 2.0
+}
+
+test "a short row is a problem that names the line" {
+    let r = try parse("a,b\n1,2\n3\n")
+    assert r.is_err()
+}

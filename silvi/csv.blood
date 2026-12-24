@@ -1,0 +1,196 @@
+// The CSV Reader: turns a CSV file's bytes into a Table.
+//
+// It works in two passes. The first finds where every cell starts and ends.
+// The second goes column by column and decides what each column holds.
+namespace silvi.csv
+
+/// Where one cell sits in the file's bytes.
+@derive(Copy) struct Cell {
+    at: u64
+    len: u64
+    /// True when the cell was in quotes and holds a doubled quote to undo.
+    escaped: bool
+}
+
+struct Cells {
+    cells: Vec<Cell>
+    width: u64
+}
+
+/// Read CSV text into a Table. The first row holds the column names.
+pub fn parse(data: [u8]) -> silvi.Table fails { silvi.Problem } {
+    let found = find_cells(data)?
+    let width = found.width
+    let rows = found.cells.len() / width - 1
+    let columns: Vec<silvi.Column> = []
+    for c in 0..width {
+        let name = cell_text(data, found.cells[c])?
+        columns.push(read_column(data, found, c, rows, move name.trim().clone())?)
+    }
+    silvi.Table { rows, columns }
+}
+
+/// Cells that stand for "no value here".
+pub fn is_missing(cell: [u8]) -> bool {
+    let n = cell.len()
+    if n == 0 { return true }
+    if n > 4 { return false }
+    same(cell, "NA") || same(cell, "N/A") || same(cell, "NaN") || same(cell, "nan") || same(cell, "null") || same(cell, "NULL") || same(cell, "?")
+}
+
+fn same(cell: [u8], word: str) -> bool {
+    let w: [u8] = word
+    if cell.len() != w.len() { return false }
+    for i in 0..w.len() {
+        if cell[i] != w[i] { return false }
+    }
+    true
+}
+
+fn find_cells(data: [u8]) -> Cells fails { silvi.Problem } {
+    let n = data.len()
+    let cells: Vec<Cell> = []
+    let width: u64 = 0
+    let in_row: u64 = 0
+    let line: u64 = 1
+    let i: u64 = 0
+    // Some programs start a file with three invisible marker bytes.
+    if n >= 3 && data[0] == 239 && data[1] == 187 && data[2] == 191 { i = 3 }
+    while i <= n {
+        // Read one cell.
+        if i < n && data[i] == '"' {
+            let start = i + 1
+            let opened_on = line
+            let escaped = false
+            let j = start
+            loop {
+                if j >= n {
+                    fail silvi.Problem {
+                        what: "A quote opened on line $opened_on is never closed.",
+                        try_this: "Check that line for a stray \" character.",
+                    }
+                }
+                if data[j] == '"' {
+                    if j + 1 < n && data[j + 1] == '"' {
+                        escaped = true
+                        j += 2
+                    } else {
+                        break
+                    }
+                } else {
+                    if data[j] == '\n' { line += 1 }
+                    j += 1
+                }
+            }
+            cells.push(Cell { at: start, len: j - start, escaped })
+            i = j + 1
+        } else {
+            let start = i
+            while i < n && data[i] != ',' && data[i] != '\n' && data[i] != '\r' { i += 1 }
+            cells.push(Cell { at: start, len: i - start, escaped: false })
+        }
+        in_row += 1
+        // Then see what follows it: a comma, or the end of the row.
+        if i < n && data[i] == ',' {
+            i += 1
+            continue
+        }
+        if i < n && data[i] == '\r' { i += 1 }
+        if i < n && data[i] != '\n' {
+            fail silvi.Problem {
+                what: "Line $line has text straight after a closing quote.",
+                try_this: "A quoted cell must be followed by a comma or the end of the line.",
+            }
+        }
+        i += 1
+        let last = cells[cells.len() - 1]
+        if in_row == 1 && last.len == 0 {
+            // A blank line. Skip it.
+            cells.truncate(cells.len() - 1)
+        } else if width == 0 {
+            width = in_row
+        } else if in_row != width {
+            fail silvi.Problem {
+                what: "Line $line has $in_row cells, but the first row names $width columns.",
+                try_this: "Look for a missing or extra comma on that line. A cell that contains a comma needs quotes around it.",
+            }
+        }
+        in_row = 0
+        line += 1
+    }
+    if width == 0 {
+        fail silvi.Problem {
+            what: "The file is empty.",
+            try_this: "A CSV file needs a first row of column names, then one row per observation.",
+        }
+    }
+    Cells { cells, width }
+}
+
+fn cell_bytes(data: [u8], cell: Cell) -> [u8] {
+    data[cell.at..cell.at + cell.len]
+}
+
+fn cell_text(data: [u8], cell: Cell) -> str fails { silvi.Problem } {
+    let text = std.text.from_utf8_slice(cell_bytes(data, cell)) catch {
+        std.Malformed { .. } => fail silvi.Problem {
+            what: "The file has text that isn't valid UTF-8.",
+            try_this: "Save it again as UTF-8. Most spreadsheet programs offer \"CSV UTF-8\" when exporting.",
+        }
+    }
+    if cell.escaped { text.replace("\"\"", "\"") } else { text }
+}
+
+fn trimmed(data: [u8], cell: Cell) -> [u8] {
+    let a = cell.at
+    let b = cell.at + cell.len
+    while a < b && data[a] == ' ' { a += 1 }
+    while b > a && data[b - 1] == ' ' { b -= 1 }
+    data[a..b]
+}
+
+/// A column is a number column when every cell that isn't missing reads as a number.
+fn read_column(data: [u8], found: Cells, c: u64, rows: u64, move name: str) -> silvi.Column fails { silvi.Problem } {
+    let width = found.width
+    let numbers: Vec<f64> = Vec.with_capacity(rows)
+    let missing: u64 = 0
+    let all_numbers = true
+    for r in 1..=rows {
+        let cell = trimmed(data, found.cells[r * width + c])
+        if is_missing(cell) {
+            numbers.push(std.f64.NAN)
+            missing += 1
+        } else if (try std.num.parse_f64_bytes(cell)) is .Ok(x) {
+            numbers.push(x)
+        } else {
+            all_numbers = false
+            break
+        }
+    }
+    if all_numbers {
+        return silvi.Column { name, kind: .Number, numbers, codes: [], levels: [], missing }
+    }
+    // Text: give each distinct value a small whole-number code.
+    let codes: Vec<u32> = Vec.with_capacity(rows)
+    let levels: Vec<str> = []
+    let seen: Map<str, u32> = Map.new()
+    missing = 0
+    for r in 1..=rows {
+        let cell = found.cells[r * width + c]
+        if is_missing(trimmed(data, cell)) {
+            codes.push(silvi.MISSING_LEVEL)
+            missing += 1
+            continue
+        }
+        let text = cell_text(data, cell)?
+        if seen.lookup(text) is .Some(code) {
+            codes.push(code)
+        } else {
+            let code = levels.len().to_u32()
+            seen.insert(text.clone(), code)
+            levels.push(text)
+            codes.push(code)
+        }
+    }
+    silvi.Column { name, kind: .Text, numbers: [], codes, levels, missing }
+}

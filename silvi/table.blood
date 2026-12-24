@@ -1,0 +1,42 @@
+// The Table: columns as the user knows them. Readers make one, everything else takes one.
+namespace silvi
+
+/// What a column holds.
+@derive(Copy, Eq) pub enum Kind { Number, Text }
+
+/// The code a text cell gets when it is missing.
+pub const MISSING_LEVEL: u32 = 4294967295
+
+/// One named column. A number column fills `numbers` (NaN where missing).
+/// A text column fills `codes` (an index into `levels`, or MISSING_LEVEL).
+pub struct Column {
+    pub name: str
+    pub kind: Kind
+    pub numbers: Vec<f64>
+    pub codes: Vec<u32>
+    pub levels: Vec<str>
+    pub missing: u64
+}
+
+pub struct Table {
+    pub rows: u64
+    pub columns: Vec<Column>
+}
+
+/// Something went wrong that the user can fix: what happened, and what to try next.
+pub struct Problem {
+    pub what: str
+    pub try_this: str
+}
+
+/// The position of the column called `name`.
+pub fn Table.find(t: Table, name: str) -> u64 fails { Problem } {
+    for i in 0..t.columns.len() {
+        if t.columns[i].name == name { return i }
+    }
+    let names: Vec<str> = [c.name.clone() for c in t.columns]
+    fail Problem {
+        what: "There is no column called \"$name\".",
+        try_this: "The columns are: ${std.text.join(names, ", ")}.",
+    }
+}
