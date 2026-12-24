@@ -1,41 +1,28 @@
 namespace silvi_cli
 
-const COLUMNS_HELP: str = """
-silvi columns <file>
-
-Shows what silvi reads from a data file: every column, whether it holds
-numbers or text, how many cells are missing, and what the values look like.
-This is the first stage of the pipeline (the Reader). Everything silvi does
-later starts from this table.
-
-The first row of the file must hold the column names. A column is a number
-column when every cell in it reads as a number, and text otherwise. Empty
-cells, NA, N/A, NaN, null and ? count as missing.
-
-Example:
-  silvi columns data/california_housing.csv
-
-"""
-
-priv fn columns(args: Args) -> str needs { std.sys.Fs } fails { silvi.Error } {
-    if args.help { return COLUMNS_HELP }
-    args.allow_flags([])?
-    let look = silvi.columns(args.thing(0, "a data file", "silvi columns <file>")?)?
+priv fn columns(file: str) -> str needs { std.sys.Fs, std.sys.Clock } fails { silvi.Error } {
+    let timer = std.time.Timer.start()
+    let look = silvi.columns(file)?
+    let took = duration(timer)
 
     let name_width: u64 = 6
-    for c in look.columns { name_width = std.num.max(name_width, width(c.name)) }
+    for column in look.columns { name_width = std.num.max(name_width, std.text.str_width(column.name)) }
 
     let out = "${look.path}\n"
-    out.push("${count(look.rows)} rows and ${count(look.columns.len())} columns, read in ${duration(look.seconds)}\n\n")
+    out.push("${count(look.rows)} rows and ${count(look.columns.len())} columns, read in $took\n\n")
     out.push("  ${left("column", name_width)}  type     missing  distinct  values\n")
-    out.push("  ${repeat("─", name_width)}  ──────  ────────  ────────  ──────\n")
-    for c in look.columns {
-        let kind = if c.values is .Text { .. } { "text" } else { "number" }
-        let missing = if c.missing == 0 { "·" } else { count(c.missing) }
-        out.push("  ${left(c.name, name_width)}  ${left(kind, 6)}  ${right(missing, 8)}  ${right(count(c.distinct), 8)}  ${picture(c.values)}\n")
+    out.push("  ${std.text.repeat("─", name_width)}  ──────  ────────  ────────  ──────\n")
+    for column in look.columns {
+        let kind = match column.values {
+            .Numbers { .. } => "number",
+            .Text { .. } => "text",
+            .AllMissing => "empty",
+        }
+        let missing = if column.missing == 0 { "·" } else { count(column.missing) }
+        out.push("  ${left(column.name, name_width)}  ${left(kind, 6)}  ${right(missing, 8)}  ${right(count(column.distinct), 8)}  ${picture(column.values)}\n")
     }
     out.push("\n")
-    if look.columns.any({ c => c.missing > 0 }) {
+    if look.columns.any({ column => column.missing > 0 }) {
         out.push("Missing cells stay missing. silvi never fills them in, because trees can\nlearn which way to send them.\n")
     }
     out.push("Next: silvi bins ${look.path} ${look.columns[0].name}\n")

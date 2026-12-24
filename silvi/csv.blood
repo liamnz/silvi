@@ -20,30 +20,32 @@ priv struct Grid {
 
 /// The first row holds the column names. A column is a number column when
 /// every cell that isn't missing reads as a number, and text otherwise.
-pub fn Table.from_csv(data: [u8]) -> Table fails { Error } {
-    let grid = Grid.from_csv(data)?
+pub fn Table.parse_csv(data: [u8]) -> Table fails { Error } {
+    let grid = Grid.parse(data)?
     let rows = grid.cells.len() / grid.width - 1
     let columns: Vec<Column> = []
-    for c in 0..grid.width {
-        let name = text_of(data, grid.cells[c])?.trim()
-        columns.push(grid.column(data, c, rows, move name)?)
+    for column in 0..grid.width {
+        let name = text_of(data, grid.cells[column])?.trim()
+        columns.push(grid.column(data, column, rows, move name)?)
     }
     Table { rows, columns }
 }
 
-/// Cells that stand for "no value here": empty, NA, N/A, NaN, null and ?.
+/// Cells that stand for "no value here".
+pub const MISSING: [str; 8] = ["", "NA", "N/A", "NaN", "nan", "null", "NULL", "?"]
+
 pub fn is_missing(cell: [u8]) -> bool {
-    cell.is_empty() || cell.eq("NA") || cell.eq("N/A") || cell.eq("NaN") || cell.eq("nan") || cell.eq("null") || cell.eq("NULL") || cell.eq("?")
+    MISSING.any({ word => cell.eq(word) })
 }
 
-priv fn Grid.from_csv(data: [u8]) -> Grid fails { Error } {
+priv fn Grid.parse(data: [u8]) -> Grid fails { Error } {
     let n = data.len()
     let cells: Vec<Cell> = []
     let width: u64 = 0
     let in_row: u64 = 0
     let line: u64 = 1
     // Some programs start a file with three invisible marker bytes.
-    let i: u64 = if n >= 3 && data[0] == 239 && data[1] == 187 && data[2] == 191 { 3 } else { 0 }
+    let i: u64 = if n >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF { 3 } else { 0 }
     while i <= n {
         // Read one cell.
         if i < n && data[i] == '"' {
@@ -125,17 +127,12 @@ priv fn text_of(data: [u8], cell: Cell) -> str fails { Error } {
     if cell.escaped { text.replace("\"\"", "\"") } else { text }
 }
 
-/// The cell's bytes without spaces at either end.
 priv fn trimmed(data: [u8], cell: Cell) -> [u8] {
-    let from = cell.at
-    let to = cell.at + cell.len
-    while from < to && data[from] == ' ' { from += 1 }
-    while to > from && data[to - 1] == ' ' { to -= 1 }
-    data[from..to]
+    data[cell.at..cell.at + cell.len].trim_ascii()
 }
 
-priv fn Grid.column(grid: Grid, data: [u8], c: u64, rows: u64, move name: str) -> Column fails { Error } {
-    if grid.numbers(data, c, rows) is .Some(numbers) {
+priv fn Grid.column(grid: Grid, data: [u8], column: u64, rows: u64, move name: str) -> Column fails { Error } {
+    if grid.numbers(data, column, rows) is .Some(numbers) {
         let missing = numbers.count { x => std.f64.is_nan(x) }
         return Column { name, values: .Numbers(numbers), missing }
     }
@@ -143,8 +140,8 @@ priv fn Grid.column(grid: Grid, data: [u8], c: u64, rows: u64, move name: str) -
     let levels: Vec<str> = []
     let seen: Map<str, u32> = Map.new()
     let missing: u64 = 0
-    for r in 1..=rows {
-        let cell = grid.cells[r * grid.width + c]
+    for row in 1..=rows {
+        let cell = grid.cells[row * grid.width + column]
         if is_missing(trimmed(data, cell)) {
             codes.push(.None)
             missing += 1
@@ -163,11 +160,11 @@ priv fn Grid.column(grid: Grid, data: [u8], c: u64, rows: u64, move name: str) -
     Column { name, values: .Text { codes, levels }, missing }
 }
 
-/// Column `c` as numbers, or `.None` as soon as one cell isn't a number.
-priv fn Grid.numbers(grid: Grid, data: [u8], c: u64, rows: u64) -> Option<Vec<f64>> {
+/// One column as numbers, or `.None` as soon as one cell isn't a number.
+priv fn Grid.numbers(grid: Grid, data: [u8], column: u64, rows: u64) -> Option<Vec<f64>> {
     let numbers: Vec<f64> = Vec.with_capacity(rows)
-    for r in 1..=rows {
-        let cell = trimmed(data, grid.cells[r * grid.width + c])
+    for row in 1..=rows {
+        let cell = trimmed(data, grid.cells[row * grid.width + column])
         if is_missing(cell) {
             numbers.push(std.f64.NAN)
         } else {

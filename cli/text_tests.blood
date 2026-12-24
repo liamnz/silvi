@@ -12,6 +12,7 @@ test "numbers keep only useful decimals" {
     assert number(452600.0) == "452,600"
     assert number(1234.5) == "1,234.5"
     assert number(0.05) == "0.05"
+    assert number(15.0) == "15"
 }
 
 test "a share reads as a percentage" {

@@ -3,74 +3,55 @@ namespace silvi_cli
 
 /// A whole number with commas: 20640 is "20,640".
 pub fn count(n: u64) -> str {
-    let digits = "$n"
-    let out = ""
-    for i in 0..digits.len() {
-        if i > 0 && (digits.len() - i) % 3 == 0 { out.push(",") }
-        out.push(digits[i..i + 1])
-    }
-    out
+    with_commas("$n")
 }
 
 /// A number for people: commas, and only as many decimals as are useful.
 pub fn number(x: f64) -> str {
     if std.f64.is_nan(x) { return "missing" }
     let size = std.f64.abs(x)
-    let sign = if x < 0.0 { "-" } else { "" }
-    if size >= 1000000000000000.0 { return "$x" }
-    let places: u64 = if size == std.f64.floor(size) { 0 } else if size >= 100.0 { 2 } else if size >= 10.0 { 3 } else if size >= 1.0 { 4 } else { 5 }
-    "$sign${fixed(size, places)}"
-}
-
-/// `size` with up to `places` decimals. Trailing zeros are dropped.
-pub fn fixed(size: f64, places: u64) -> str requires size >= 0.0 {
-    let scale: u64 = 1
-    for _ in 0..places { scale *= 10 }
-    let scaled = std.f64.round(size * scale.to_f64()).to_u64()
-    let whole = count(scaled / scale)
-    let fraction = scaled % scale
-    if fraction == 0 { return whole }
-    let digits = "$fraction"
-    let decimals = "${repeat("0", places - digits.len())}$digits"
-    let keep = decimals.len()
-    while decimals.byte(keep - 1) == '0' { keep -= 1 }
-    "$whole.${decimals[0..keep]}"
+    let places: u8 = if size >= 100.0 { 2 } else if size >= 10.0 { 3 } else if size >= 1.0 { 4 } else { 5 }
+    let digits = ""
+    std.text.push_f64_trimmed(mut digits, size, places)
+    if x < 0.0 { "-${with_commas(digits)}" } else { with_commas(digits) }
 }
 
 /// A share such as 0.4731 as "47.3%".
 pub fn percent(share: f64) -> str {
-    "${fixed(std.f64.abs(share) * 100.0, 1)}%"
+    let out = ""
+    std.text.push_f64(mut out, share * 100.0, 1)
+    "$out%"
 }
 
-/// How many characters wide the text is on screen.
-pub fn width(s: str) -> u64 {
-    let n: u64 = 0
-    for _ in s.chars() { n += 1 }
-    n
+/// Commas between each three digits before the decimal point.
+priv fn with_commas(digits: str) -> str {
+    let whole = digits.find(".") ?? digits.len()
+    let out = ""
+    for i in 0..whole {
+        if i > 0 && (whole - i) % 3 == 0 { out.push(",") }
+        out.push(digits[i..i + 1])
+    }
+    out.push(digits[whole..digits.len()])
+    out
 }
 
 /// Spaces after the text, so it sits on the left of a column `to` wide.
 pub fn left(s: str, to: u64) -> str {
-    "$s${spaces(s, to)}"
+    "$s${padding(s, to)}"
 }
 
 /// Spaces before the text, so it sits on the right. Numbers line up this way.
 pub fn right(s: str, to: u64) -> str {
-    "${spaces(s, to)}$s"
+    "${padding(s, to)}$s"
 }
 
-priv fn spaces(s: str, to: u64) -> str {
-    let used = width(s)
-    if used >= to { "" } else { repeat(" ", to - used) }
-}
-
-pub fn repeat(piece: str, times: u64) -> str {
-    let out = ""
-    for _ in 0..times { out.push(piece) }
-    out
+priv fn padding(s: str, to: u64) -> str {
+    let used = std.text.str_width(s)
+    if used >= to { "" } else { std.text.repeat(" ", to - used) }
 }
 
 /// A time for people: "12 ms" or "1.4 s".
-pub fn duration(seconds: f64) -> str {
-    if seconds < 1.0 { "${fixed(seconds * 1000.0, 0)} ms" } else { "${fixed(seconds, 1)} s" }
+pub fn duration(timer: std.time.Timer) -> str needs { std.sys.Clock } {
+    let ms = timer.elapsed_ms()
+    if ms < 1000 { "$ms ms" } else { "${number(ms.to_f64() / 1000.0)} s" }
 }

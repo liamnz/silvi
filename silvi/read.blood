@@ -9,10 +9,18 @@ pub fn read(path: str) -> Table needs { std.sys.Fs } fails { Error } {
         }
     }
     let data = std.sys.Fs.read(path) catch {
-        std.sys.IoError { .. } => fail Error {
-            message: "Can't open the file \"$path\".",
+        std.sys.IoError { kind: .NotFound, .. } => fail Error {
+            message: "There is no file at \"$path\".",
             advice: "Check the spelling, and that the path is right from the folder you are in.",
-        }
+        },
+        std.sys.IoError { kind: .IsDir, .. } => fail Error {
+            message: "\"$path\" is a folder, not a file.",
+            advice: "Give the path of a data file inside it.",
+        },
+        error => fail Error {
+            message: "Can't read the file \"$path\": $error.",
+            advice: "Check that you are allowed to open it.",
+        },
     }
-    Table.from_csv(data)?
+    Table.parse_csv(data)?
 }

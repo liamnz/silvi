@@ -2,47 +2,41 @@
 // function and lays out what comes back. No modelling happens here.
 namespace silvi_cli
 
-const VERSION: str = "0.0.1"
+/// Gradient boosted trees that show their work.
+@derive(cli.Command)
+@cli.Command(name: "silvi", version: "0.0.1", after_help: "The first three commands look inside one stage of building a model, on your data.\nNot built yet: fit, predict, tune, explain, report.")
+pub enum Command {
+    /// What silvi reads from a file: every column and its type.
+    @cli.Command(help: "What silvi reads from a file: every column and its type")
+    Columns {
+        @cli.Command(positional: true, help: "A CSV file whose first row names the columns", value_name: "FILE")
+        file: str,
+    },
+}
 
-const HELP: str = """
-silvi: gradient boosted trees that show their work
-
-Usage: silvi <command> [arguments]
-
-Look inside. Each command shows one stage of building a model, on your data:
-  columns <file>                  What silvi reads from a file: every column and its type
-  bins <file> <column>            How one column is sorted into buckets
-  split <file> --outcome <name>   The best first question a tree can ask
-
-Not built yet: fit, predict, tune, explain, report
-
-Run "silvi <command> --help" for the details and an example.
-
-"""
-
-pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env } {
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock } {
     try {
-        std.sys.Stdio.write_out(run(std.os.args())?)?
+        // Plain "silvi" shows the help.
+        let words = std.os.args()
+        let command = cli.parse<Command>(if words.is_empty() { ["--help"] } else { words })?
+        std.sys.Stdio.write_out_or_broken_pipe(run(command)?)?
         0
     } catch {
         silvi.Error { message, advice } => {
             std.sys.Stdio.eprintln("silvi: $message\n  $advice")
             1
         }
-        // Nobody is reading the output any more, for example after "| head".
-        std.sys.IoError { .. } => 1
+        std.sys.IoError { path, .. } => {
+            std.sys.Stdio.eprintln("silvi: couldn't write the output ($path)")
+            1
+        }
+        usage => cli.report(usage),
     }
 }
 
 /// Run one command and return what it prints.
-pub fn run(words: [str]) -> str needs { std.sys.Fs } fails { silvi.Error } {
-    let args = Args.from_words(words)?
-    match args.command {
-        "" => if args.flags.contains("version") { "silvi $VERSION\n" } else { HELP },
-        "columns" => columns(args)?,
-        other => fail silvi.Error {
-            message: "There is no command called \"$other\".",
-            advice: "The commands are: columns, bins, split. Run \"silvi --help\" to see what each does.",
-        },
+pub fn run(command: Command) -> str needs { std.sys.Fs, std.sys.Clock } fails { silvi.Error } {
+    match command {
+        .Columns { file } => columns(file)?,
     }
 }

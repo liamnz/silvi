@@ -9,7 +9,7 @@ priv fn levels_of(c: Column) -> Vec<str> {
 }
 
 test "a column of numbers with gaps is a number column" {
-    let t = Table.from_csv("a,b\n1,x\n2.5,y\n,x\nNA,x\n")?
+    let t = Table.parse_csv("a,b\n1,x\n2.5,y\n,x\nNA,x\n")?
     assert t.rows == 4
     assert numbers_of(t.columns[0]).len() == 4
     assert numbers_of(t.columns[0])[1] == 2.5
@@ -17,22 +17,22 @@ test "a column of numbers with gaps is a number column" {
 }
 
 test "one cell that isn't a number makes a text column" {
-    let t = Table.from_csv("a\n1\ntwo\n1\n\n?\n")?
+    let t = Table.parse_csv("a\n1\ntwo\n1\n\n?\n")?
     assert levels_of(t.columns[0]) == ["1", "two"]
     assert t.columns[0].missing == 1
 }
 
 test "quotes protect commas and doubled quotes" {
-    let t = Table.from_csv("name,n\r\n\"a, b\",1\r\n\"say \"\"hi\"\"\",2")?
+    let t = Table.parse_csv("name,n\r\n\"a, b\",1\r\n\"say \"\"hi\"\"\",2")?
     assert levels_of(t.columns[0]) == ["a, b", "say \"hi\""]
     assert numbers_of(t.columns[1]) == [1.0, 2.0]
 }
 
 test "a short row is an error that names the line" {
-    let e = (try Table.from_csv("a,b\n1,2\n3\n")).err()
+    let e = (try Table.parse_csv("a,b\n1,2\n3\n")).err()
     assert (e is .Some(error) && error.message.contains("Line 3"))
 }
 
 test "a quote that never closes is an error" {
-    assert (try Table.from_csv("a\n\"oops\n")).is_err()
+    assert (try Table.parse_csv("a\n\"oops\n")).is_err()
 }
