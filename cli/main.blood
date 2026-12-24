@@ -12,6 +12,18 @@ pub enum Command {
         @cli.Command(positional: true, help: "A CSV file whose first row names the columns", value_name: "FILE")
         file: str,
     },
+    /// How one column is sorted into buckets.
+    @cli.Command(help: "How one column is sorted into buckets")
+    Bins {
+        @cli.Command(positional: true, help: "A CSV file whose first row names the columns", value_name: "FILE")
+        file: str,
+        @cli.Command(positional: true, help: "The name of the column to sort", value_name: "COLUMN")
+        column: str,
+        @cli.Command(help: "The most buckets to use, from 2 to 255", default: "255", value_name: "N")
+        buckets: u64,
+        @cli.Command(help: "Show every bucket, however many there are")
+        all: bool,
+    },
 }
 
 pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock } {
@@ -38,5 +50,6 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Cloc
 pub fn run(command: Command) -> str needs { std.sys.Fs, std.sys.Clock } fails { silvi.Error } {
     match command {
         .Columns { file } => columns(file)?,
+        .Bins { file, column, buckets, all } => bins(file, column, buckets, all)?,
     }
 }

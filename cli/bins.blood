@@ -1,0 +1,63 @@
+namespace silvi_cli
+
+/// With more buckets than this, the middle ones are left out unless asked for.
+const BUCKETS_SHOWN: u64 = 24
+
+priv fn bins(file: str, column: str, limit: u64, all: bool) -> str needs { std.sys.Fs } fails { silvi.Error } {
+    if limit < 2 || limit > silvi.BUCKET_LIMIT {
+        fail silvi.Error {
+            message: "--buckets must be from 2 to ${silvi.BUCKET_LIMIT}, but it was $limit.",
+            advice: "A bucket number has to fit in one byte, with one bucket kept for missing values.",
+        }
+    }
+    let look = silvi.bins(file, column, limit)?
+    let used = look.buckets.len()
+    let labels = [holds(bucket.holds) for bucket in look.buckets]
+    let label_width: u64 = 6
+    for label in labels { label_width = std.num.max(label_width, std.text.str_width(label)) }
+    let most = std.num.max(look.missing, look.buckets.fold(0) { most, bucket => std.num.max(most, bucket.rows) })
+
+    let out = "${look.column} in ${look.path}\n"
+    let present = look.rows - look.missing
+    if used == look.distinct {
+        out.push("${count(look.distinct)} distinct values, so each gets its own bucket\n\n")
+    } else {
+        out.push("${count(look.distinct)} distinct values sorted into ${count(used)} buckets of about ${count((present + used / 2) / used)} rows each\n\n")
+    }
+    out.push("   bucket  ${left("values", label_width)}     rows\n")
+    out.push("  ───────  ${std.text.repeat("─", label_width)}  ───────\n")
+    let skip_from = if all || used <= BUCKETS_SHOWN { used } else { 12 }
+    let skip_to = if skip_from == used { used } else { used - 6 }
+    for b in 0..used {
+        if b == skip_from {
+            out.push("        ⋮  ${count(skip_to - skip_from)} more buckets, shown with --all\n")
+        }
+        if b >= skip_from && b < skip_to { continue }
+        out.push(line(count(b), labels[b], label_width, look.buckets[b].rows, most))
+    }
+    if look.missing > 0 {
+        out.push(line("missing", "", label_width, look.missing, most))
+    }
+    out.push("\n")
+    if used < look.distinct {
+        out.push("Buckets are narrow where values are common and wide where they are rare,\nso each holds about the same number of rows.\n")
+    }
+    out.push("From here on, silvi only needs each row's bucket number, which fits in one byte.\n")
+    out.push("Next: silvi split ${look.path} --outcome <column>\n")
+    out
+}
+
+priv fn line(bucket: str, label: str, label_width: u64, rows: u64, most: u64) -> str {
+    let bar = std.text.repeat("█", (rows * 30 + most - 1) / most)
+    "  ${right(bucket, 7)}  ${left(label, label_width)}  ${right(count(rows), 7)}  $bar\n"
+}
+
+priv fn holds(holds: silvi.BinsLook.Holds) -> str {
+    match holds {
+        .Level(level) => level.clone(),
+        .Range { from: .None, to: .None } => "every value",
+        .Range { from: .None, to: .Some(to) } => "below ${number(to)}",
+        .Range { from: .Some(from), to: .None } => "${number(from)} and up",
+        .Range { from: .Some(from), to: .Some(to) } => "${number(from)} to ${number(to)}",
+    }
+}

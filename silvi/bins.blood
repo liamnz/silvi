@@ -1,0 +1,151 @@
+// The Binner: sorts each column's values into a small number of buckets, once.
+//
+// After this, a row's value in a column is one byte that names its bucket, and
+// growing a tree never looks at the raw values again. The idea is LightGBM's
+// histogram method.
+namespace silvi
+
+/// The most buckets a column's values can use. One more is kept for missing
+/// rows, so a bucket number always fits in one byte.
+pub const BUCKET_LIMIT: u64 = 255
+
+pub enum Bins {
+    /// A number column. Bucket `b` holds the values below `cuts[b]` that no
+    /// earlier bucket took. The last bucket takes everything from the last cut up.
+    Cuts(Vec<f64>)
+    /// A text column: one bucket per distinct value.
+    Levels(Vec<str>)
+}
+
+pub struct Binned {
+    pub bins: Bins
+    /// How many buckets hold values. Missing rows go in one more, numbered `buckets`.
+    pub buckets: u64
+    /// Each row's bucket.
+    pub codes: Vec<u8>
+}
+
+pub fn Column.binned(column: Column, limit: u64) -> Binned fails { Error } requires limit >= 2 && limit <= BUCKET_LIMIT {
+    match column.values {
+        .Numbers(numbers) => {
+            let cuts = cuts_for(numbers, limit)
+            let buckets = cuts.len() + 1
+            let codes = [if std.f64.is_nan(x) { buckets.to_u8() } else { bucket_of(cuts, x) } for x in numbers]
+            Binned { bins: .Cuts(cuts), buckets, codes }
+        }
+        .Text { codes, levels } => {
+            if levels.len() > limit {
+                fail Error {
+                    message: "The text column \"${column.name}\" has ${levels.len()} distinct values, and silvi can sort at most $limit into buckets.",
+                    advice: "silvi can't group rare text values yet. For now, leave this column out.",
+                }
+            }
+            let missing = levels.len().to_u8()
+            let buckets = [if code is .Some(level) { level.to_u8() } else { missing } for code in codes]
+            Binned { bins: .Levels(levels.clone()), buckets: levels.len(), codes: buckets }
+        }
+    }
+}
+
+/// How many cuts are at or below `x`, which is the bucket `x` belongs in.
+priv fn bucket_of(cuts: [f64], x: f64) -> u8 {
+    let low: u64 = 0
+    let high = cuts.len()
+    while low < high {
+        let middle = (low + high) / 2
+        if cuts[middle] <= x { low = middle + 1 } else { high = middle }
+    }
+    low.to_u8()
+}
+
+/// One distinct value and how many rows hold it.
+@derive(Copy) priv struct Tally {
+    value: f64
+    rows: u64
+}
+
+/// Choose the cut points. With few distinct values each gets its own bucket.
+/// With many, neighbours share so that every bucket holds about the same
+/// number of rows: narrow where the data is dense, wide where it is thin.
+priv fn cuts_for(numbers: [f64], limit: u64) -> Vec<f64> {
+    let tallies = tally(numbers)
+    let cuts: Vec<f64> = []
+    if tallies.is_empty() { return cuts }
+    let each_gets_own = tallies.len() <= limit
+    let rows_left: u64 = 0
+    for t in tallies { rows_left += t.rows }
+    let in_bucket: u64 = 0
+    for i in 0..tallies.len() - 1 {
+        in_bucket += tallies[i].rows
+        let buckets_left = limit - cuts.len()
+        if buckets_left == 1 { break }
+        if each_gets_own || in_bucket * buckets_left >= rows_left {
+            // Cut half way to the next value, so a new value just beside
+            // either one lands with its neighbour.
+            cuts.push((tallies[i].value + tallies[i + 1].value) / 2.0)
+            rows_left -= in_bucket
+            in_bucket = 0
+        }
+    }
+    cuts
+}
+
+priv fn tally(numbers: [f64]) -> Vec<Tally> {
+    let tallies: Vec<Tally> = []
+    for x in sorted_present(numbers) {
+        let last = tallies.len()
+        if last > 0 && tallies[last - 1].value == x {
+            tallies[last - 1].rows += 1
+        } else {
+            tallies.push(Tally { value: x, rows: 1 })
+        }
+    }
+    tallies
+}
+
+// Look inside the Binner: one column's buckets.
+
+pub struct BinsLook {
+    pub path: str
+    pub column: str
+    pub rows: u64
+    pub distinct: u64
+    pub limit: u64
+    pub buckets: Vec<BinsLook.Bucket>
+    /// How many rows are in the extra bucket for missing values.
+    pub missing: u64
+}
+
+pub struct BinsLook.Bucket {
+    pub holds: BinsLook.Holds
+    pub rows: u64
+}
+
+pub enum BinsLook.Holds {
+    /// Numbers from `from` up to but not including `to`. An open end is `.None`.
+    Range { from: Option<f64>, to: Option<f64> }
+    Level(str)
+}
+
+/// How one column of a file is sorted into at most `limit` buckets.
+pub fn bins(path: str, column: str, limit: u64) -> BinsLook needs { std.sys.Fs } fails { Error } requires limit >= 2 && limit <= BUCKET_LIMIT {
+    let table = read(path)?
+    let found = table.column(column)?
+    let binned = found.binned(limit)?
+    let rows: Vec<u64> = [0 for _ in 0..=binned.buckets]
+    for code in binned.codes { rows[code.to_u64()] += 1 }
+    let buckets = match binned.bins {
+        .Cuts(cuts) => [BinsLook.Bucket {
+            holds: .Range {
+                from: if b == 0 { .None } else { .Some(cuts[b - 1]) },
+                to: if b == cuts.len() { .None } else { .Some(cuts[b]) },
+            },
+            rows: rows[b],
+        } for b in 0..binned.buckets],
+        .Levels(levels) => [BinsLook.Bucket { holds: .Level(levels[b].clone()), rows: rows[b] } for b in 0..binned.buckets],
+    }
+    BinsLook {
+        path: path.clone(), column: column.clone(), rows: table.rows, distinct: found.summary().distinct,
+        limit, buckets, missing: found.missing,
+    }
+}

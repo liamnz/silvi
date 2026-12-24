@@ -27,7 +27,7 @@ pub fn columns(path: str) -> ColumnsLook needs { std.sys.Fs } fails { Error } {
     ColumnsLook { path: path.clone(), rows: table.rows, columns: [column.summary() for column in table.columns] }
 }
 
-priv fn Column.summary(column: Column) -> ColumnsLook.Column {
+pub fn Column.summary(column: Column) -> ColumnsLook.Column {
     match column.values {
         .Numbers(numbers) => {
             let sorted = sorted_present(numbers)
