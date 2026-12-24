@@ -1,0 +1,70 @@
+// Look inside the Reader: what silvi makes of each column in a file.
+namespace silvi
+
+pub struct ColumnsLook {
+    pub path: str
+    pub rows: u64
+    pub columns: Vec<ColumnsLook.Column>
+    pub seconds: f64
+}
+
+pub struct ColumnsLook.Column {
+    pub name: str
+    pub missing: u64
+    pub distinct: u64
+    pub values: ColumnsLook.Values
+}
+
+pub enum ColumnsLook.Values {
+    Numbers { low: f64, high: f64, whole: bool }
+    /// The distinct values, most common first.
+    Text { levels: Vec<str> }
+    AllMissing
+}
+
+/// What silvi reads from a file.
+pub fn columns(path: str) -> ColumnsLook needs { std.sys.Fs } fails { Error } {
+    let started = std.perf.now_ns()
+    let table = read(path)?
+    let seconds = seconds_since(started)
+    ColumnsLook { path: path.clone(), rows: table.rows, columns: [c.summary() for c in table.columns], seconds }
+}
+
+priv fn Column.summary(c: Column) -> ColumnsLook.Column {
+    match c.values {
+        .Numbers(numbers) => {
+            let sorted = sorted_present(numbers)
+            if sorted.is_empty() {
+                return ColumnsLook.Column { name: c.name.clone(), missing: c.missing, distinct: 0, values: .AllMissing }
+            }
+            let distinct: u64 = 1
+            for i in 1..sorted.len() {
+                if sorted[i] != sorted[i - 1] { distinct += 1 }
+            }
+            let whole = sorted.all { x => x == std.f64.floor(x) }
+            let values = ColumnsLook.Values.Numbers { low: sorted[0], high: sorted[sorted.len() - 1], whole }
+            ColumnsLook.Column { name: c.name.clone(), missing: c.missing, distinct, values }
+        }
+        .Text { codes, levels } => {
+            let counts: Vec<u64> = [0 for _ in levels]
+            for code in codes {
+                if code is .Some(level) { counts[level.to_u64()] += 1 }
+            }
+            let order = [i for i in 0..levels.len()]
+            order.sort_by { (a: u64, b: u64) -> Ordering => counts[b].cmp(counts[a]) }
+            let common = [levels[i].clone() for i in order]
+            ColumnsLook.Column { name: c.name.clone(), missing: c.missing, distinct: levels.len(), values: .Text { levels: common } }
+        }
+    }
+}
+
+/// The values that aren't missing, smallest first.
+priv fn sorted_present(numbers: [f64]) -> Vec<f64> {
+    let present = [x for x in numbers if !std.f64.is_nan(x)]
+    present.sort_by { (a: f64, b: f64) -> Ordering => if a < b { .Less } else if a > b { .Greater } else { .Equal } }
+    present
+}
+
+priv fn seconds_since(started_ns: u64) -> f64 {
+    (std.perf.now_ns() - started_ns).to_f64() / 1000000000.0
+}

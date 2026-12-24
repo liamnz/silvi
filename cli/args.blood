@@ -1,71 +1,83 @@
-// Reading the command line: `silvi <command> <things> --flag value`.
-namespace silvi.cli
+// Reading the command line: silvi <command> <things> --flag value
+namespace silvi_cli
 
 pub struct Args {
     pub command: str
     /// The plain arguments, in order.
     pub things: Vec<str>
-    /// The `--name value` pairs.
+    /// Each `--name value` pair. A switch such as `--all` has an empty value.
     pub flags: Map<str, str>
     pub help: bool
 }
 
-/// Split the arguments into a command, plain arguments and flags.
-pub fn read_args(raw: Vec<str>) -> Args fails { silvi.Problem } {
+/// Flags that stand alone, with no value after them.
+priv fn is_switch(flag: str) -> bool {
+    flag == "all" || flag == "version"
+}
+
+pub fn Args.from_words(words: [str]) -> Args fails { silvi.Error } {
     let args = Args { command: "", things: [], flags: Map.new(), help: false }
     let i: u64 = 0
-    while i < raw.len() {
-        let a = raw[i]
+    while i < words.len() {
+        let word = words[i]
         i += 1
-        if a == "-h" || a == "--help" || (a == "help" && args.command == "") {
+        if word == "-h" || word == "--help" || (word == "help" && args.command.is_empty()) {
             args.help = true
-        } else if a == "--version" {
-            args.flags.insert("version", "")
-        } else if a.starts_with("--") {
-            let body = a[2..a.len()]
-            if (try body.find("=")) is .Ok(eq) {
-                args.flags.insert(body[0..eq].clone(), body[eq + 1..body.len()].clone())
-            } else if i < raw.len() {
-                args.flags.insert(body.clone(), raw[i].clone())
+        } else if word.starts_with("--") {
+            let flag = word[2..word.len()]
+            if is_switch(flag) {
+                args.flags.insert(flag.clone(), "")
+            } else if (try flag.find("=")) is .Ok(equals) {
+                args.flags.insert(flag[0..equals].clone(), flag[equals + 1..flag.len()].clone())
+            } else if i < words.len() {
+                args.flags.insert(flag.clone(), words[i].clone())
                 i += 1
             } else {
-                fail silvi.Problem {
-                    what: "The flag $a needs a value after it.",
-                    try_this: "Write it as \"$a <value>\".",
+                fail silvi.Error {
+                    message: "The flag $word needs a value after it.",
+                    advice: "Write it as \"$word <value>\".",
                 }
             }
-        } else if args.command == "" {
-            args.command = a.clone()
+        } else if args.command.is_empty() {
+            args.command = word.clone()
         } else {
-            args.things.push(a.clone())
+            args.things.push(word.clone())
         }
     }
     args
 }
 
 /// Refuse flags the command doesn't know, and say which ones it does.
-pub fn only_flags(args: Args, known: Vec<str>) -> () fails { silvi.Problem } {
+pub fn Args.allow_flags(args: Args, known: [str]) -> () fails { silvi.Error } {
     for name in args.flags.keys_view() {
-        if !known.contains(name) {
-            let list = if known.len() == 0 { "This command takes no flags." } else {
-                "It takes: ${std.text.join(["--$k" for k in known], ", ")}."
-            }
-            fail silvi.Problem {
-                what: "\"silvi ${args.command}\" has no flag called --$name.",
-                try_this: list,
-            }
+        if known.any({ k => k == name }) { continue }
+        let takes = if known.is_empty() { "This command takes no flags." } else {
+            "It takes: ${std.text.join(["--$k" for k in known], ", ")}."
+        }
+        fail silvi.Error {
+            message: "\"silvi ${args.command}\" has no flag called --$name.",
+            advice: takes,
         }
     }
 }
 
-/// A flag that must be a whole number, or `fallback` when it isn't given.
-pub fn whole_flag(args: Args, name: str, fallback: u64, low: u64, high: u64) -> u64 fails { silvi.Problem } {
-    let .Some(text) = args.flags.get_view(name) else { return fallback }
-    let n = std.num.parse_u64(text) ?? 0
+/// The plain argument at `position`, or an error that shows the usage.
+pub fn Args.thing(args: Args, position: u64, what: str, usage: str) -> str fails { silvi.Error } {
+    if position < args.things.len() { return args.things[position].clone() }
+    fail silvi.Error {
+        message: "\"silvi ${args.command}\" needs $what.",
+        advice: "Usage: $usage",
+    }
+}
+
+/// A flag that must be a whole number from `low` to `high`, or `fallback` when it isn't given.
+pub fn Args.whole(args: Args, name: str, fallback: u64, low: u64, high: u64) -> u64 fails { silvi.Error } {
+    let .Some(text) = args.flags.get_view_str(name) else { return fallback }
+    let n = std.num.parse_u64(text) ?? std.u64.MAX
     if n < low || n > high {
-        fail silvi.Problem {
-            what: "--$name must be a whole number from $low to $high, but got \"$text\".",
-            try_this: "For example: --$name $fallback",
+        fail silvi.Error {
+            message: "--$name must be a whole number from $low to $high, but it was \"$text\".",
+            advice: "For example: --$name $fallback",
         }
     }
     n

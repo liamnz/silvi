@@ -1,20 +1,17 @@
-// The Table: columns as the user knows them. Readers make one, everything else takes one.
+// The Table: columns as the user knows them. Readers make one, and every later stage starts from one.
 namespace silvi
 
-/// What a column holds.
-@derive(Copy, Eq) pub enum Kind { Number, Text }
+pub enum Values {
+    /// One number per row. A missing cell is NaN, so the column stays a flat
+    /// list of f64 that the kernel can scan without unwrapping anything.
+    Numbers(Vec<f64>)
+    /// Each row holds the position of its value in `levels`, or `.None` when missing.
+    Text { codes: Vec<Option<u32>>, levels: Vec<str> }
+}
 
-/// The code a text cell gets when it is missing.
-pub const MISSING_LEVEL: u32 = 4294967295
-
-/// One named column. A number column fills `numbers` (NaN where missing).
-/// A text column fills `codes` (an index into `levels`, or MISSING_LEVEL).
 pub struct Column {
     pub name: str
-    pub kind: Kind
-    pub numbers: Vec<f64>
-    pub codes: Vec<u32>
-    pub levels: Vec<str>
+    pub values: Values
     pub missing: u64
 }
 
@@ -23,20 +20,21 @@ pub struct Table {
     pub columns: Vec<Column>
 }
 
-/// Something went wrong that the user can fix: what happened, and what to try next.
-pub struct Problem {
-    pub what: str
-    pub try_this: str
+/// Something went wrong that the user can fix.
+pub struct Error {
+    /// What happened.
+    pub message: str
+    /// What to try next.
+    pub advice: str
 }
 
-/// The position of the column called `name`.
-pub fn Table.find(t: Table, name: str) -> u64 fails { Problem } {
-    for i in 0..t.columns.len() {
-        if t.columns[i].name == name { return i }
+pub fn Table.column(t: Table, name: str) -> view Column fails { Error } {
+    for c in t.columns {
+        if c.name == name { return c }
     }
-    let names: Vec<str> = [c.name.clone() for c in t.columns]
-    fail Problem {
-        what: "There is no column called \"$name\".",
-        try_this: "The columns are: ${std.text.join(names, ", ")}.",
+    let names = [c.name.clone() for c in t.columns]
+    fail Error {
+        message: "There is no column called \"$name\".",
+        advice: "The columns are: ${std.text.join(names, ", ")}.",
     }
 }

@@ -29,3 +29,15 @@ A modern gradient boosted tree library that is a joy to use. It builds on 30 yea
 - **Every piece of work ends at the CLI.** Slice work thin enough that each piece finishes with a `silvi` command Liam can run and see output from, even if the output is intermediate or a prototype.
 - **Hand over to build intuition, not to explain everything.** With each piece, give the command to run, what to notice in the output, and one idea about Blood or about how silvi works inside, explained simply. Liam doesn't need every detail. (This format is a starting point; change it if it isn't working.)
 - Liam prefers intuitive, example-led explanations.
+
+## Writing Blood
+
+Blood is new, so write it the way its makers do, not the way another language would.
+
+1. **Read before writing.** Blood's own instructions for coding agents are in `.claude/skills/blood/` (copied from the Blood repo under its MIT licence), with the compiler team's style guide and naming lexicon in its `references/`. Start there, not from memory.
+2. **Copy the locals.** Before writing something new, find how Blood's standard library or first-party packages do something similar and follow its shape.
+3. **Let the tools judge.** `blood check`, `blood lint` and `blood test` must pass before a handover.
+4. **Do an accent check.** After each piece, a fresh reviewer that didn't write the code compares it with the style guide, looking for habits borrowed from other languages.
+5. **Keep up with the language.** The Blood version is pinned by `toolchain` in `workspace.blood` (now 0.0.21). When upgrading, refresh `.claude/skills/blood/` from the same release.
+
+The kernel's inner loops may be plainer and lower-level than the rest for the sake of speed. Keep that code small and walled off.

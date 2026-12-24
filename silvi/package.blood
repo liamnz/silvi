@@ -1,5 +1,4 @@
 Package {
     name: "silvi"
     version: "0.0.1"
-    entry: "silvi.cli.main"
 }

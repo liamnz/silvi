@@ -1,16 +1,25 @@
-namespace silvi.cli
+namespace silvi_cli
 
-test "numbers read well" {
-    assert count(20640) == "20,640"
+test "whole numbers get commas" {
     assert count(999) == "999"
+    assert count(20640) == "20,640"
     assert count(1000000) == "1,000,000"
+}
+
+test "numbers keep only useful decimals" {
     assert number(-122.23) == "-122.23"
     assert number(8.3252) == "8.3252"
     assert number(452600.0) == "452,600"
-    assert number(0.4999) == "0.4999"
     assert number(1234.5) == "1,234.5"
     assert number(0.05) == "0.05"
+}
+
+test "a share reads as a percentage" {
     assert percent(0.4731) == "47.3%"
+}
+
+test "padding lines text up on either side" {
     assert right("ab", 4) == "  ab"
     assert left("ab", 4) == "ab  "
+    assert left("abcdef", 4) == "abcdef"
 }

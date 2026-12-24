@@ -1,45 +1,40 @@
-// Small helpers for laying out text in the terminal.
-namespace silvi.cli
+// Laying out text for the terminal.
+namespace silvi_cli
 
-/// A whole number with commas: 20640 becomes "20,640".
+/// A whole number with commas: 20640 is "20,640".
 pub fn count(n: u64) -> str {
     let digits = "$n"
-    let b: [u8] = digits
-    let out = std.bytes.Bytes.new()
-    for i in 0..b.len() {
-        if i > 0 && (b.len() - i) % 3 == 0 { out.push_byte(',') }
-        out.push_byte(b[i])
+    let out = ""
+    for i in 0..digits.len() {
+        if i > 0 && (digits.len() - i) % 3 == 0 { out.push(",") }
+        out.push(digits[i..i + 1])
     }
-    out.to_str() ?? digits
+    out
 }
 
 /// A number for people: commas, and only as many decimals as are useful.
 pub fn number(x: f64) -> str {
     if std.f64.is_nan(x) { return "missing" }
-    let a = std.f64.abs(x)
+    let size = std.f64.abs(x)
     let sign = if x < 0.0 { "-" } else { "" }
-    if a >= 1000000000000000.0 { return "$x" }
-    if a == std.f64.floor(a) { return "$sign${count(a.to_u64())}" }
-    let places: u64 = if a >= 100.0 { 2 } else if a >= 10.0 { 3 } else if a >= 1.0 { 4 } else { 5 }
-    "$sign${fixed(a, places)}"
+    if size >= 1000000000000000.0 { return "$x" }
+    let places: u64 = if size == std.f64.floor(size) { 0 } else if size >= 100.0 { 2 } else if size >= 10.0 { 3 } else if size >= 1.0 { 4 } else { 5 }
+    "$sign${fixed(size, places)}"
 }
 
-/// `a` (not negative) with up to `places` decimals, trailing zeros dropped.
-pub fn fixed(a: f64, places: u64) -> str {
+/// `size` with up to `places` decimals. Trailing zeros are dropped.
+pub fn fixed(size: f64, places: u64) -> str requires size >= 0.0 {
     let scale: u64 = 1
     for _ in 0..places { scale *= 10 }
-    let scaled = std.f64.round(a * scale.to_f64()).to_u64()
-    let out = count(scaled / scale)
-    let frac = scaled % scale
-    if frac == 0 { return out }
-    let digits = "$frac"
-    out.push(".")
-    for _ in digits.len()..places { out.push("0") }
-    let b: [u8] = digits
-    let keep = b.len()
-    while keep > 0 && b[keep - 1] == '0' { keep -= 1 }
-    out.push(digits[0..keep])
-    out
+    let scaled = std.f64.round(size * scale.to_f64()).to_u64()
+    let whole = count(scaled / scale)
+    let fraction = scaled % scale
+    if fraction == 0 { return whole }
+    let digits = "$fraction"
+    let decimals = "${repeat("0", places - digits.len())}$digits"
+    let keep = decimals.len()
+    while decimals.byte(keep - 1) == '0' { keep -= 1 }
+    "$whole.${decimals[0..keep]}"
 }
 
 /// A share such as 0.4731 as "47.3%".
@@ -54,25 +49,24 @@ pub fn width(s: str) -> u64 {
     n
 }
 
-/// Pad with spaces on the right, so the text sits on the left.
+/// Spaces after the text, so it sits on the left of a column `to` wide.
 pub fn left(s: str, to: u64) -> str {
-    let out = s.clone()
-    for _ in width(s)..to { out.push(" ") }
-    out
+    "$s${spaces(s, to)}"
 }
 
-/// Pad with spaces on the left, so the text sits on the right. Numbers line up this way.
+/// Spaces before the text, so it sits on the right. Numbers line up this way.
 pub fn right(s: str, to: u64) -> str {
-    let out = ""
-    for _ in width(s)..to { out.push(" ") }
-    out.push(s)
-    out
+    "${spaces(s, to)}$s"
 }
 
-/// The same piece of text `n` times.
-pub fn repeat(piece: str, n: u64) -> str {
+priv fn spaces(s: str, to: u64) -> str {
+    let used = width(s)
+    if used >= to { "" } else { repeat(" ", to - used) }
+}
+
+pub fn repeat(piece: str, times: u64) -> str {
     let out = ""
-    for _ in 0..n { out.push(piece) }
+    for _ in 0..times { out.push(piece) }
     out
 }
 

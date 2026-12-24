@@ -1,0 +1,8 @@
+Package {
+    name: "silvi-cli"
+    version: "0.0.1"
+    entry: "silvi_cli.main"
+    deps: [
+        Dep { name: "silvi", caps: [.Fs] }
+    ]
+}

@@ -21,10 +21,10 @@ Then get silvi and build it:
 
 ```
 git clone https://github.com/liamnz/silvi && cd silvi
-blood build -o bin/silvi
+blood build silvi_cli.main -o bin/silvi
 ```
 
-That makes one program, `bin/silvi`. After pulling new changes, run `blood build -o bin/silvi` again. `blood test` runs the tests.
+That makes one program, `bin/silvi`. After pulling new changes, run the build line again. `blood test` runs the tests.
 
 ## Using silvi
 

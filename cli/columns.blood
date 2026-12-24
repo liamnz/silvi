@@ -1,4 +1,4 @@
-namespace silvi.cli
+namespace silvi_cli
 
 const COLUMNS_HELP: str = """
 silvi columns <file>
@@ -17,47 +17,43 @@ Example:
 
 """
 
-fn columns(args: Args) -> str needs { std.sys.Fs } fails { silvi.Problem } {
+priv fn columns(args: Args) -> str needs { std.sys.Fs } fails { silvi.Error } {
     if args.help { return COLUMNS_HELP }
-    only_flags(args, [])?
-    let path = file_of(args, "silvi columns <file>")?
-    let look = silvi.look.columns(path)?
+    args.allow_flags([])?
+    let look = silvi.columns(args.thing(0, "a data file", "silvi columns <file>")?)?
 
     let name_width: u64 = 6
     for c in look.columns { name_width = std.num.max(name_width, width(c.name)) }
 
-    let out = ""
-    out.push("${look.path}\n")
+    let out = "${look.path}\n"
     out.push("${count(look.rows)} rows and ${count(look.columns.len())} columns, read in ${duration(look.seconds)}\n\n")
     out.push("  ${left("column", name_width)}  type     missing  distinct  values\n")
     out.push("  ${repeat("─", name_width)}  ──────  ────────  ────────  ──────\n")
-    let any_missing = false
     for c in look.columns {
-        let kind = if c.kind == .Number { "number" } else { "text" }
+        let kind = if c.values is .Text { .. } { "text" } else { "number" }
         let missing = if c.missing == 0 { "·" } else { count(c.missing) }
-        if c.missing > 0 { any_missing = true }
-        out.push("  ${left(c.name, name_width)}  ${left(kind, 6)}  ${right(missing, 8)}  ${right(count(c.distinct), 8)}  ${values(c)}\n")
+        out.push("  ${left(c.name, name_width)}  ${left(kind, 6)}  ${right(missing, 8)}  ${right(count(c.distinct), 8)}  ${picture(c.values)}\n")
     }
     out.push("\n")
-    if any_missing {
+    if look.columns.any({ c => c.missing > 0 }) {
         out.push("Missing cells stay missing. silvi never fills them in, because trees can\nlearn which way to send them.\n")
     }
-    if look.columns.len() > 0 {
-        let first = look.columns[0].name
-        out.push("Next: silvi bins ${look.path} $first\n")
-    }
+    out.push("Next: silvi bins ${look.path} ${look.columns[0].name}\n")
     out
 }
 
 /// A short picture of a column's values.
-fn values(c: silvi.look.ColumnSummary) -> str {
-    if c.kind == .Number {
-        if c.distinct == 0 { return "all missing" }
-        let shape = if c.whole { "whole numbers" } else { "decimals" }
-        return "${number(c.low)} to ${number(c.high)}, $shape"
+priv fn picture(values: silvi.ColumnsLook.Values) -> str {
+    match values {
+        .AllMissing => "all missing",
+        .Numbers { low, high, whole } => {
+            let shape = if whole { "whole numbers" } else { "decimals" }
+            "${number(low)} to ${number(high)}, $shape"
+        }
+        .Text { levels } => {
+            let shown = std.num.min(levels.len(), 3)
+            let first = std.text.join([levels[i].clone() for i in 0..shown], ", ")
+            if levels.len() > shown { "$first, and ${count(levels.len() - shown)} more" } else { first }
+        }
     }
-    let shown = std.num.min(c.common.len(), 3)
-    let out = std.text.join([c.common[i].clone() for i in 0..shown], ", ")
-    if c.common.len() > shown { out.push(", and ${count(c.common.len() - shown)} more") }
-    out
 }
