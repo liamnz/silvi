@@ -27,9 +27,9 @@ pub fn Table.parse_csv_with_text(data: [u8], text_columns: [str]) -> Table fails
     Table { rows, columns }
 }
 
-pub const MISSING: [str; 8] = ["", "NA", "N/A", "NaN", "nan", "null", "NULL", "?"]
+priv const MISSING: [str; 8] = ["", "NA", "N/A", "NaN", "nan", "null", "NULL", "?"]
 
-pub fn is_missing(cell: [u8]) -> bool {
+priv fn is_missing(cell: [u8]) -> bool {
     MISSING.any({ word => cell.eq(word) })
 }
 

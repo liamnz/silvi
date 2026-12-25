@@ -1,6 +1,6 @@
 namespace silvi
 
-pub const BUCKET_LIMIT: u64 = 255
+priv const BUCKET_LIMIT: u64 = 255
 
 pub enum Bins {
     Cuts(Vec<f64>)

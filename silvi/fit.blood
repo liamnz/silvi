@@ -83,7 +83,7 @@ pub fn Table.fit(table: Table, outcome: str, options: Fit.Options) -> Fit needs 
     }
 }
 
-pub fn Fit.Options.asked(options: Fit.Options) -> Family.Choice {
+priv fn Fit.Options.asked(options: Fit.Options) -> Family.Choice {
     Family.Choice { family: options.family, probability_of: options.probability_of.clone() }
 }
 

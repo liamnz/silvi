@@ -10,7 +10,7 @@ pub fn Sums.none() -> Sums {
     Sums { rows: 0, weight: 0.0, weighted_residual: 0.0 }
 }
 
-pub fn Sums.plus(a: Sums, b: Sums) -> Sums {
+priv fn Sums.plus(a: Sums, b: Sums) -> Sums {
     Sums { rows: a.rows + b.rows, weight: a.weight + b.weight, weighted_residual: a.weighted_residual + b.weighted_residual }
 }
 
@@ -18,15 +18,15 @@ pub fn Sums.mean_residual(sums: Sums) -> f64 {
     if sums.weight > 0.0 { sums.weighted_residual / sums.weight } else { 0.0 }
 }
 
-pub fn Sums.loss_removed(sums: Sums) -> f64 {
+priv fn Sums.loss_removed(sums: Sums) -> f64 {
     if sums.weight > 0.0 { sums.weighted_residual * sums.weighted_residual / sums.weight } else { 0.0 }
 }
 
-pub fn gathered(values: [f64], rows: [u32]) -> Vec<f64> {
+priv fn gathered(values: [f64], rows: [u32]) -> Vec<f64> {
     [values[row.to_u64()] for row in rows]
 }
 
-pub fn histogram(codes: [u8], rows: [u32], leaf_residuals: [f64], buckets: u64) -> Vec<Sums>
+priv fn histogram(codes: [u8], rows: [u32], leaf_residuals: [f64], buckets: u64) -> Vec<Sums>
     requires rows.len() == leaf_residuals.len() {
     let sums = Vec.filled(buckets, Sums.none())
     for at in 0..rows.len() {
@@ -38,7 +38,7 @@ pub fn histogram(codes: [u8], rows: [u32], leaf_residuals: [f64], buckets: u64) 
     sums
 }
 
-pub fn weighted_histogram(codes: [u8], rows: [u32], leaf_residuals: [f64], leaf_weights: [f64], buckets: u64) -> Vec<Sums>
+priv fn weighted_histogram(codes: [u8], rows: [u32], leaf_residuals: [f64], leaf_weights: [f64], buckets: u64) -> Vec<Sums>
     requires rows.len() == leaf_residuals.len() && rows.len() == leaf_weights.len() {
     let sums = Vec.filled(buckets, Sums.none())
     for at in 0..rows.len() {
@@ -50,15 +50,15 @@ pub fn weighted_histogram(codes: [u8], rows: [u32], leaf_residuals: [f64], leaf_
     sums
 }
 
-pub fn Sums.minus(a: Sums, b: Sums) -> Sums requires a.rows >= b.rows {
+priv fn Sums.minus(a: Sums, b: Sums) -> Sums requires a.rows >= b.rows {
     Sums { rows: a.rows - b.rows, weight: a.weight - b.weight, weighted_residual: a.weighted_residual - b.weighted_residual }
 }
 
-pub fn add(mut whole: [Sums], part: [Sums]) requires whole.len() == part.len() {
+priv fn add(mut whole: [Sums], part: [Sums]) requires whole.len() == part.len() {
     for bucket in 0..whole.len() { whole[bucket] = whole[bucket].plus(part[bucket]) }
 }
 
-pub fn added_in_order(move counted: Vec<Vec<Vec<Sums>>>) -> Vec<Vec<Sums>> requires counted.len() >= 1 {
+priv fn added_in_order(move counted: Vec<Vec<Vec<Sums>>>) -> Vec<Vec<Sums>> requires counted.len() >= 1 {
     let whole = std.mem.take(mut counted[0])
     for part in counted[1..] {
         for feature in 0..whole.len() { add(mut whole[feature], part[feature]) }
@@ -66,17 +66,17 @@ pub fn added_in_order(move counted: Vec<Vec<Vec<Sums>>>) -> Vec<Vec<Sums>> requi
     whole
 }
 
-pub fn subtract(mut whole: [Sums], part: [Sums]) requires whole.len() == part.len() {
+priv fn subtract(mut whole: [Sums], part: [Sums]) requires whole.len() == part.len() {
     for bucket in 0..whole.len() { whole[bucket] = whole[bucket].minus(part[bucket]) }
 }
 
-pub fn total(leaf_residuals: [f64]) -> Sums {
+priv fn total(leaf_residuals: [f64]) -> Sums {
     let sum = 0.0
     for residual in leaf_residuals { sum += residual }
     Sums { rows: leaf_residuals.len(), weight: leaf_residuals.len().to_f64(), weighted_residual: sum }
 }
 
-pub fn weighted_total(leaf_residuals: [f64], leaf_weights: [f64]) -> Sums requires leaf_residuals.len() == leaf_weights.len() {
+priv fn weighted_total(leaf_residuals: [f64], leaf_weights: [f64]) -> Sums requires leaf_residuals.len() == leaf_weights.len() {
     let sum = 0.0
     let weight = 0.0
     for at in 0..leaf_residuals.len() {
@@ -86,7 +86,7 @@ pub fn weighted_total(leaf_residuals: [f64], leaf_weights: [f64]) -> Sums requir
     Sums { rows: leaf_residuals.len(), weight, weighted_residual: sum }
 }
 
-pub const SHARE_ROWS: u64 = 65536
+priv const SHARE_ROWS: u64 = 65536
 
 @derive(Copy) pub struct Stretch {
     pub from: u64
@@ -97,12 +97,12 @@ pub fn Stretch.len(stretch: Stretch) -> u64 {
     stretch.to - stretch.from
 }
 
-pub fn shares(rows: u64) -> Vec<Stretch> {
+priv fn shares(rows: u64) -> Vec<Stretch> {
     let count = std.num.max((rows + SHARE_ROWS - 1) / SHARE_ROWS, 1)
     [Stretch { from: rows * share / count, to: rows * (share + 1) / count } for share in 0..count]
 }
 
-pub fn divide_in_place(mut rows: [u32], codes: [u8], bucket_goes_yes: [bool], mut spare: [u32]) -> u64
+priv fn divide_in_place(mut rows: [u32], codes: [u8], bucket_goes_yes: [bool], mut spare: [u32]) -> u64
     requires spare.len() >= rows.len() {
     let yes_count: u64 = 0
     let no_count: u64 = 0
@@ -118,11 +118,11 @@ pub fn divide_in_place(mut rows: [u32], codes: [u8], bucket_goes_yes: [bool], mu
     yes_count
 }
 
-pub const MIN_WEIGHT: f64 = 0.001
+priv const MIN_WEIGHT: f64 = 0.001
 
-@derive(Copy, Eq) pub enum Half { First, Second }
+@derive(Copy, Eq) priv enum Half { First, Second }
 
-pub struct Cut {
+priv struct Cut {
     pub first_buckets: u64
     pub missing: Half
     pub first: Sums
@@ -130,7 +130,7 @@ pub struct Cut {
     pub loss_removed: f64
 }
 
-pub fn best_cut(histogram: [Sums], order: [u64], min_rows: u64) -> Option<Cut>
+priv fn best_cut(histogram: [Sums], order: [u64], min_rows: u64) -> Option<Cut>
     requires order.len() < histogram.len() && min_rows >= 1 {
     let missing = histogram[histogram.len() - 1]
     let total = missing
@@ -154,7 +154,7 @@ pub fn best_cut(histogram: [Sums], order: [u64], min_rows: u64) -> Option<Cut>
     best
 }
 
-pub fn order_by_mean_residual(histogram: [Sums]) -> Vec<u64> requires histogram.len() >= 1 {
+priv fn order_by_mean_residual(histogram: [Sums]) -> Vec<u64> requires histogram.len() >= 1 {
     let order = [bucket for bucket in 0..histogram.len() - 1 if histogram[bucket].rows > 0]
     order.sort_by { a, b => histogram[a].mean_residual().cmp(histogram[b].mean_residual()) }
     order

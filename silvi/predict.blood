@@ -122,7 +122,7 @@ priv fn Model.outcomes_in(model: Model, table: Table) -> Option<Vec<f64>> {
     }
 }
 
-pub fn Predicted.table(predicted: Predicted) -> Table {
+priv fn Predicted.table(predicted: Predicted) -> Table {
     Table {
         rows: predicted.predictions.len(),
         columns: [Column { name: if predicted.family == .Binary { "probability_${predicted.outcome}" } else { "predicted_${predicted.outcome}" }, values: .Numbers(predicted.predictions.clone()), missing: 0 }],

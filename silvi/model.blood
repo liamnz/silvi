@@ -1,6 +1,6 @@
 namespace silvi
 
-pub const MODEL_FORMAT: u64 = 3
+priv const MODEL_FORMAT: u64 = 3
 
 @derive(std.Json) @std.Json(rename_all: "snake_case") pub enum Model.Holds {
     Numbers

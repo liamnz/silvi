@@ -160,7 +160,7 @@ pub fn Training.total(training: Training, rows: [u32]) -> Sums {
     if training.reweighted is .Some(Reweighted { weights, .. }) { weighted_total(leaf_residuals, gathered(weights, rows)) } else { total(leaf_residuals) }
 }
 
-pub fn validate_min_rows(min_rows: u64) fails { Error } {
+priv fn validate_min_rows(min_rows: u64) fails { Error } {
     if min_rows == 0 {
         fail Error {
             message: "The fewest rows on each side of a split must be at least 1.",
@@ -169,7 +169,7 @@ pub fn validate_min_rows(min_rows: u64) fails { Error } {
     }
 }
 
-pub fn validate_max_leaves(max_leaves: u64) fails { Error } {
+priv fn validate_max_leaves(max_leaves: u64) fails { Error } {
     if max_leaves < 2 {
         fail Error {
             message: "A tree needs at least 2 leaves, but the most allowed was $max_leaves.",
