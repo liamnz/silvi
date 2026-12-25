@@ -1,0 +1,72 @@
+namespace silvi
+
+@derive(std.Json) @std.Json(rename_all: "snake_case") pub enum Question {
+    Below { cut: f64 }
+    OneOf { levels: Vec<str> }
+    Present
+}
+
+@derive(Copy, Eq, std.Json) @std.Json(rename_all: "snake_case") pub enum Side { Yes, No }
+
+pub fn Side.name(side: Side) -> str {
+    match side {
+        .Yes => "yes",
+        .No => "no",
+    }
+}
+
+@derive(std.Json) pub struct Tree {
+    pub nodes: Vec<Tree.Node>
+}
+
+@derive(Copy, Eq, std.Json) @std.Json(transparent) pub struct Tree.NodeId { priv raw: u32 }
+
+@derive(std.Json) @std.Json(rename_all: "snake_case") pub enum Tree.Node {
+    Leaf { rows: u64, value: f64 }
+    Split {
+        column: str
+        question: Question
+        rows: u64
+        missing_rows: u64
+        missing_go: Side
+        loss_removed: f64
+        grown: u64
+        yes: Tree.NodeId
+        no: Tree.NodeId
+    }
+}
+
+pub fn Tree.root() -> Tree.NodeId {
+    Tree.NodeId { raw: 0 }
+}
+
+pub fn Tree.node(tree: Tree, id: Tree.NodeId) -> view Tree.Node {
+    tree.nodes[id.raw.to_u64()]
+}
+
+pub fn Tree.NodeId.index(id: Tree.NodeId) -> u64 {
+    id.raw.to_u64()
+}
+
+pub fn Tree.leaves(tree: Tree) -> u64 {
+    tree.nodes.count { node => node is .Leaf { .. } }
+}
+
+pub fn Tree.loss_removed(tree: Tree) -> f64 {
+    tree.nodes.fold(0.0) { sum, node => if node is .Split { loss_removed, .. } { sum + loss_removed } else { sum } }
+}
+
+pub fn Tree.grows_downward(tree: Tree) -> bool {
+    if tree.nodes.is_empty() { return false }
+    for at in 0..tree.nodes.len() {
+        if tree.nodes[at] is .Split { yes, no, .. } {
+            if yes.index() <= at || no.index() <= at || yes.index() >= tree.nodes.len() || no.index() >= tree.nodes.len() { return false }
+        }
+    }
+    true
+}
+
+@derive(std.Json) pub struct Ensemble {
+    pub start: f64
+    pub trees: Vec<Tree>
+}

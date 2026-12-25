@@ -69,20 +69,6 @@ pub fn predict(data_path: str, model_path: str, trees: Option<u64>, save_to: Opt
     predicted
 }
 
-pub fn Predicted.table_beside(predicted: Predicted, as_written: Table, names: [str]) -> Table fails { Error } {
-    let saved = predicted.table()
-    let kept: Vec<Column> = []
-    for name in names { kept.push(as_written.column(name)?.to_owned()) }
-    if kept.any({ column => column.name == saved.columns[0].name }) {
-        fail Error {
-            message: "This file already has a column called \"${saved.columns[0].name}\", the name silvi gives the predictions.",
-            advice: "Rename that column in the file, or name the columns to keep and leave it out.",
-        }
-    }
-    kept.append_move(move saved.columns)
-    Table { rows: predicted.predictions.len(), columns: kept }
-}
-
 pub fn Table.predicted(table: Table, model: Model, trees: Option<u64>) -> Predicted fails { Error } {
     let trees_in_model = model.ensemble.trees.len()
     let used = trees ?? trees_in_model
@@ -129,12 +115,18 @@ priv fn Predicted.table(predicted: Predicted) -> Table {
     }
 }
 
-priv enum Step {
-    Collect(f64)
-    Always(Tree.NodeId)
-    Below { column: u64, cut: f64, missing: Tree.NodeId, yes: Tree.NodeId, no: Tree.NodeId }
-    Present { column: u64, missing: Tree.NodeId, yes: Tree.NodeId }
-    Level { column: u64, missing: Tree.NodeId, next: Vec<Tree.NodeId> }
+pub fn Predicted.table_beside(predicted: Predicted, as_written: Table, names: [str]) -> Table fails { Error } {
+    let saved = predicted.table()
+    let kept: Vec<Column> = []
+    for name in names { kept.push(as_written.column(name)?.to_owned()) }
+    if kept.any({ column => column.name == saved.columns[0].name }) {
+        fail Error {
+            message: "This file already has a column called \"${saved.columns[0].name}\", the name silvi gives the predictions.",
+            advice: "Rename that column in the file, or name the columns to keep and leave it out.",
+        }
+    }
+    kept.append_move(move saved.columns)
+    Table { rows: predicted.predictions.len(), columns: kept }
 }
 
 pub fn Model.predict(model: Model, table: Table, trees: u64) -> Vec<f64> fails { Error } requires trees <= model.ensemble.trees.len() {
@@ -147,28 +139,12 @@ pub fn Model.predict(model: Model, table: Table, trees: u64) -> Vec<f64> fails {
     predictions
 }
 
-priv fn collected(steps: [Step], table: Table, row: u64) -> f64 {
-    let at = Tree.root()
-    loop {
-        at = match steps[at.index()] {
-            .Collect(value) => return value,
-            .Always(next) => next,
-            .Below { column, cut, missing, yes, no } => {
-                let x = table.columns[column].number(row)
-                if std.f64.is_nan(x) { missing } else if x < cut { yes } else { no }
-            }
-            .Present { column, missing, yes } => if std.f64.is_nan(table.columns[column].number(row)) { missing } else { yes },
-            .Level { column, missing, next } => if table.columns[column].level(row) is .Some(level) { next[level.to_u64()] } else { missing },
-        }
-    }
-}
-
-priv fn Column.number(column: Column, row: u64) -> f64 {
-    if column.values is .Numbers(numbers) { numbers[row] } else { std.f64.NAN }
-}
-
-priv fn Column.level(column: Column, row: u64) -> Option<u32> {
-    if column.values is .Text { codes, .. } { codes[row] } else { .None }
+priv enum Step {
+    Collect(f64)
+    Always(Tree.NodeId)
+    Below { column: u64, cut: f64, missing: Tree.NodeId, yes: Tree.NodeId, no: Tree.NodeId }
+    Present { column: u64, missing: Tree.NodeId, yes: Tree.NodeId }
+    Level { column: u64, missing: Tree.NodeId, next: Vec<Tree.NodeId> }
 }
 
 priv fn Model.step(model: Model, table: Table, node: Tree.Node) -> Step fails { Error } {
@@ -208,4 +184,28 @@ priv fn wrong_kind(name: str, fitted_on: str, found: str) -> Error {
         message: "The column \"$name\" held $fitted_on when the model was fitted, but in this file it holds $found.",
         advice: "Run \"silvi columns\" on both files to see how silvi reads them.",
     }
+}
+
+priv fn collected(steps: [Step], table: Table, row: u64) -> f64 {
+    let at = Tree.root()
+    loop {
+        at = match steps[at.index()] {
+            .Collect(value) => return value,
+            .Always(next) => next,
+            .Below { column, cut, missing, yes, no } => {
+                let x = table.columns[column].number(row)
+                if std.f64.is_nan(x) { missing } else if x < cut { yes } else { no }
+            }
+            .Present { column, missing, yes } => if std.f64.is_nan(table.columns[column].number(row)) { missing } else { yes },
+            .Level { column, missing, next } => if table.columns[column].level(row) is .Some(level) { next[level.to_u64()] } else { missing },
+        }
+    }
+}
+
+priv fn Column.number(column: Column, row: u64) -> f64 {
+    if column.values is .Numbers(numbers) { numbers[row] } else { std.f64.NAN }
+}
+
+priv fn Column.level(column: Column, row: u64) -> Option<u32> {
+    if column.values is .Text { codes, .. } { codes[row] } else { .None }
 }

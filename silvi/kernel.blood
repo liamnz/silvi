@@ -14,6 +14,10 @@ priv fn Sums.plus(a: Sums, b: Sums) -> Sums {
     Sums { rows: a.rows + b.rows, weight: a.weight + b.weight, weighted_residual: a.weighted_residual + b.weighted_residual }
 }
 
+priv fn Sums.minus(a: Sums, b: Sums) -> Sums requires a.rows >= b.rows {
+    Sums { rows: a.rows - b.rows, weight: a.weight - b.weight, weighted_residual: a.weighted_residual - b.weighted_residual }
+}
+
 pub fn Sums.mean_residual(sums: Sums) -> f64 {
     if sums.weight > 0.0 { sums.weighted_residual / sums.weight } else { 0.0 }
 }
@@ -50,12 +54,12 @@ priv fn weighted_histogram(codes: [u8], rows: [u32], leaf_residuals: [f64], leaf
     sums
 }
 
-priv fn Sums.minus(a: Sums, b: Sums) -> Sums requires a.rows >= b.rows {
-    Sums { rows: a.rows - b.rows, weight: a.weight - b.weight, weighted_residual: a.weighted_residual - b.weighted_residual }
-}
-
 priv fn add(mut whole: [Sums], part: [Sums]) requires whole.len() == part.len() {
     for bucket in 0..whole.len() { whole[bucket] = whole[bucket].plus(part[bucket]) }
+}
+
+priv fn subtract(mut whole: [Sums], part: [Sums]) requires whole.len() == part.len() {
+    for bucket in 0..whole.len() { whole[bucket] = whole[bucket].minus(part[bucket]) }
 }
 
 priv fn added_in_order(move counted: Vec<Vec<Vec<Sums>>>) -> Vec<Vec<Sums>> requires counted.len() >= 1 {
@@ -64,10 +68,6 @@ priv fn added_in_order(move counted: Vec<Vec<Vec<Sums>>>) -> Vec<Vec<Sums>> requ
         for feature in 0..whole.len() { add(mut whole[feature], part[feature]) }
     }
     whole
-}
-
-priv fn subtract(mut whole: [Sums], part: [Sums]) requires whole.len() == part.len() {
-    for bucket in 0..whole.len() { whole[bucket] = whole[bucket].minus(part[bucket]) }
 }
 
 priv fn total(leaf_residuals: [f64]) -> Sums {

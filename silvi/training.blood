@@ -1,25 +1,5 @@
 namespace silvi
 
-pub struct Feature {
-    pub name: str
-    pub binned: Binned
-}
-
-pub struct Skipped {
-    pub column: str
-    pub reason: Skipped.Reason
-}
-
-@derive(Copy) pub enum Skipped.Reason {
-    TooManyLevels { levels: u64, limit: u64 }
-    NoAllowedCut
-}
-
-@derive(Copy, std.Json) pub struct HeldOut {
-    pub share: f64
-    pub seed: u64
-}
-
 pub struct Training {
     pub outcome: str
     pub family: Family
@@ -39,6 +19,16 @@ pub struct Reweighted {
     pub outcomes: Vec<f64>
     pub scores: Vec<f64>
     pub weights: Vec<f64>
+}
+
+pub struct Skipped {
+    pub column: str
+    pub reason: Skipped.Reason
+}
+
+@derive(Copy) pub enum Skipped.Reason {
+    TooManyLevels { levels: u64, limit: u64 }
+    NoAllowedCut
 }
 
 pub fn Table.training(table: Table, outcome: str, asked: Family.Choice, held_out: Option<HeldOut>) -> Training needs { std.tasks.Tasks } fails { Error } {
@@ -158,22 +148,4 @@ priv fn Training.move_rows(mut training: Training, rows: [u32], by: f64) {
 pub fn Training.total(training: Training, rows: [u32]) -> Sums {
     let leaf_residuals = gathered(training.residuals, rows)
     if training.reweighted is .Some(Reweighted { weights, .. }) { weighted_total(leaf_residuals, gathered(weights, rows)) } else { total(leaf_residuals) }
-}
-
-priv fn validate_min_rows(min_rows: u64) fails { Error } {
-    if min_rows == 0 {
-        fail Error {
-            message: "The fewest rows on each side of a split must be at least 1.",
-            advice: "A split has to leave some rows on both sides. The usual setting is 20.",
-        }
-    }
-}
-
-priv fn validate_max_leaves(max_leaves: u64) fails { Error } {
-    if max_leaves < 2 {
-        fail Error {
-            message: "A tree needs at least 2 leaves, but the most allowed was $max_leaves.",
-            advice: "One question makes 2 leaves. LightGBM's usual setting is 31.",
-        }
-    }
 }

@@ -53,9 +53,3 @@ pub fn Column.summary(column: Column) -> ColumnsLook.Column {
         }
     }
 }
-
-priv fn sorted_present(numbers: [f64]) -> Vec<f64> {
-    let present = [x for x in numbers if !std.f64.is_nan(x)]
-    std.slice.sort_f64(mut present)
-    present
-}

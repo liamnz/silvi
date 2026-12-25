@@ -1,0 +1,6 @@
+namespace silvi
+
+pub struct Error {
+    pub message: str
+    pub advice: str
+}

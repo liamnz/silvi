@@ -1,16 +1,5 @@
 namespace silvi
 
-@derive(Copy) priv struct Cell {
-    at: u64
-    len: u64
-    escaped: bool
-}
-
-priv struct Grid {
-    cells: Vec<Cell>
-    width: u64
-}
-
 pub fn Table.parse_csv(data: [u8]) -> Table fails { Error } {
     Table.parse_csv_with_text(data, [])?
 }
@@ -31,6 +20,17 @@ priv const MISSING: [str; 8] = ["", "NA", "N/A", "NaN", "nan", "null", "NULL", "
 
 priv fn is_missing(cell: [u8]) -> bool {
     MISSING.any({ word => cell.eq(word) })
+}
+
+@derive(Copy) priv struct Cell {
+    at: u64
+    len: u64
+    escaped: bool
+}
+
+priv struct Grid {
+    cells: Vec<Cell>
+    width: u64
 }
 
 priv fn Grid.parse(data: [u8]) -> Grid fails { Error } {

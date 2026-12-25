@@ -1,154 +1,5 @@
 namespace silvi
 
-@derive(std.Json) @std.Json(rename_all: "snake_case") pub enum Question {
-    Below { cut: f64 }
-    OneOf { levels: Vec<str> }
-    Present
-}
-
-@derive(Copy, Eq, std.Json) @std.Json(rename_all: "snake_case") pub enum Side { Yes, No }
-
-pub fn Side.name(side: Side) -> str {
-    match side {
-        .Yes => "yes",
-        .No => "no",
-    }
-}
-
-pub struct Choice {
-    pub feature: u64
-    pub question: Question
-    pub yes: Sums
-    pub no: Sums
-    pub missing_rows: u64
-    pub missing_go: Side
-    pub loss_removed: f64
-    pub bucket_goes_yes: Vec<bool>
-}
-
-priv fn Feature.histogram(feature: Feature, rows: [u32], leaf_residuals: [f64]) -> Vec<Sums> {
-    histogram(feature.binned.codes, rows, leaf_residuals, feature.binned.value_buckets() + 1)
-}
-
-priv fn Feature.weighted_histogram(feature: Feature, rows: [u32], leaf_residuals: [f64], leaf_weights: [f64]) -> Vec<Sums> {
-    weighted_histogram(feature.binned.codes, rows, leaf_residuals, leaf_weights, feature.binned.value_buckets() + 1)
-}
-
-pub fn Training.histograms(training: Training, rows: [u32]) -> Vec<Vec<Sums>> needs { std.tasks.Tasks } {
-    if rows.len() <= SHARE_ROWS { return training.share_histograms(rows) }
-    added_in_order(std.tasks.par_map(shares(rows.len())) { share => training.share_histograms(rows[share.from..share.to]) })
-}
-
-priv fn Training.share_histograms(training: Training, rows: [u32]) -> Vec<Vec<Sums>> {
-    let leaf_residuals = gathered(training.residuals, rows)
-    let .Some(Reweighted { weights, .. }) = training.reweighted else {
-        return [feature.histogram(rows, leaf_residuals) for feature in training.features]
-    }
-    let leaf_weights = gathered(weights, rows)
-    [feature.weighted_histogram(rows, leaf_residuals, leaf_weights) for feature in training.features]
-}
-
-pub fn Training.choice(training: Training, feature: u64, sums: [Sums], min_rows: u64) -> Option<Choice> requires min_rows >= 1 {
-    let binned = training.features[feature].binned
-    let missing_bucket = sums.len() - 1
-    let order = match binned.bins {
-        .Cuts(_) => [bucket for bucket in 0..missing_bucket],
-        .Levels(_) => order_by_mean_residual(sums),
-    }
-    let cut = best_cut(sums, order, min_rows)?
-    let first = order[..cut.first_buckets]
-    let second = order[cut.first_buckets..]
-    let yes_half: Half = if binned.bins is .Levels(_) && second.len() > 0 && second.len() < first.len() { .Second } else { .First }
-    let yes_buckets = if yes_half == .First { first } else { second }
-    let question: Question = if second.is_empty() { .Present } else {
-        match binned.bins {
-            .Cuts(cuts) => .Below { cut: cuts[cut.first_buckets - 1] },
-            .Levels(levels) => .OneOf { levels: [levels[bucket].clone() for bucket in yes_buckets] },
-        }
-    }
-    let missing_go: Side = if cut.missing == yes_half { .Yes } else { .No }
-    let bucket_goes_yes = Vec.filled(sums.len(), question is .Present)
-    for bucket in yes_buckets { bucket_goes_yes[bucket] = true }
-    bucket_goes_yes[missing_bucket] = missing_go == .Yes
-    .Some(Choice {
-        feature,
-        question,
-        yes: if yes_half == .First { cut.first } else { cut.second },
-        no: if yes_half == .First { cut.second } else { cut.first },
-        missing_rows: sums[missing_bucket].rows,
-        missing_go,
-        loss_removed: cut.loss_removed * training.family.loss_removed_per_gain() / training.fit_rows.len().to_f64(),
-        bucket_goes_yes,
-    })
-}
-
-priv fn Training.best_choice(training: Training, histograms: [Vec<Sums>], min_rows: u64) -> Option<Choice> requires min_rows >= 1 {
-    let best: Option<Choice> = .None
-    for feature in 0..histograms.len() {
-        let .Some(choice) = training.choice(feature, histograms[feature], min_rows) else { continue }
-        if choice.loss_removed > (if best is .Some(leader) { leader.loss_removed } else { 0.0 }) {
-            best = .Some(choice)
-        }
-    }
-    best
-}
-
-@derive(std.Json) pub struct Tree {
-    pub nodes: Vec<Tree.Node>
-}
-
-@derive(Copy, Eq, std.Json) @std.Json(transparent) pub struct Tree.NodeId { priv raw: u32 }
-
-@derive(std.Json) @std.Json(rename_all: "snake_case") pub enum Tree.Node {
-    Leaf { rows: u64, value: f64 }
-    Split {
-        column: str
-        question: Question
-        rows: u64
-        missing_rows: u64
-        missing_go: Side
-        loss_removed: f64
-        grown: u64
-        yes: Tree.NodeId
-        no: Tree.NodeId
-    }
-}
-
-pub fn Tree.root() -> Tree.NodeId {
-    Tree.NodeId { raw: 0 }
-}
-
-pub fn Tree.node(tree: Tree, id: Tree.NodeId) -> view Tree.Node {
-    tree.nodes[id.raw.to_u64()]
-}
-
-priv fn Tree.add_leaf(mut tree: Tree, sums: Sums) -> Tree.NodeId {
-    tree.nodes.push(.Leaf { rows: sums.rows, value: sums.mean_residual() })
-    Tree.NodeId { raw: (tree.nodes.len() - 1).to_u32() }
-}
-
-pub fn Tree.NodeId.index(id: Tree.NodeId) -> u64 {
-    id.raw.to_u64()
-}
-
-pub fn Tree.grows_downward(tree: Tree) -> bool {
-    if tree.nodes.is_empty() { return false }
-    for at in 0..tree.nodes.len() {
-        if tree.nodes[at] is .Split { yes, no, .. } {
-            if yes.index() <= at || no.index() <= at || yes.index() >= tree.nodes.len() || no.index() >= tree.nodes.len() { return false }
-        }
-    }
-    true
-}
-
-pub fn Tree.loss_removed(tree: Tree) -> f64 {
-    tree.nodes.fold(0.0) { sum, node => if node is .Split { loss_removed, .. } { sum + loss_removed } else { sum } }
-}
-
-pub fn Tree.leaves(tree: Tree) -> u64 {
-    tree.nodes.count { node => node is .Leaf { .. } }
-}
-
 pub struct Grown {
     pub tree: Tree
     pub leaves: Vec<Grown.Leaf>
@@ -236,37 +87,9 @@ priv fn take_most_promising(mut growing: Vec<Growing>) -> Option<Growing> {
     .Some(growing.swap_remove(best) catch { NotFound { .. } => return .None })
 }
 
-pub struct TreeLook {
-    pub outcome: str
-    pub rows: u64
-    pub without_outcome: u64
-    pub family: Family
-    pub probability_of: Option<str>
-    pub start: f64
-    pub loss: f64
-    pub loss_after: f64
-    pub tree: Tree
-    pub skipped: Vec<Skipped>
-}
-
-pub fn tree(path: str, outcome: str, asked: Family.Choice, max_leaves: u64, min_rows: u64) -> TreeLook needs { std.sys.Fs, std.tasks.Tasks } fails { Error } {
-    read(path)?.tree_look(outcome, asked, max_leaves, min_rows)?
-}
-
-pub fn Table.tree_look(table: Table, outcome: str, asked: Family.Choice, max_leaves: u64, min_rows: u64) -> TreeLook needs { std.tasks.Tasks } fails { Error } {
-    validate_min_rows(min_rows)?
-    validate_max_leaves(max_leaves)?
-    let training = table.training(outcome, asked, .None)?
-    let grown = training.grow(max_leaves, min_rows)
-    let loss = training.loss()
-    training.learn(grown)
-    TreeLook {
-        outcome: training.outcome, rows: training.fit_rows.len(), without_outcome: training.without_outcome,
-        family: training.family, probability_of: training.probability_of,
-        start: training.start, loss,
-        loss_after: training.loss(),
-        tree: grown.tree, skipped: training.skipped,
-    }
+priv fn Tree.add_leaf(mut tree: Tree, sums: Sums) -> Tree.NodeId {
+    tree.nodes.push(.Leaf { rows: sums.rows, value: sums.mean_residual() })
+    Tree.NodeId { raw: (tree.nodes.len() - 1).to_u32() }
 }
 
 pub fn Grown.scaled(move grown: Grown, by: f64) -> Grown {
@@ -275,4 +98,26 @@ pub fn Grown.scaled(move grown: Grown, by: f64) -> Grown {
     }
     for leaf in mut grown.leaves { leaf.value *= by }
     grown
+}
+
+pub fn Training.histograms(training: Training, rows: [u32]) -> Vec<Vec<Sums>> needs { std.tasks.Tasks } {
+    if rows.len() <= SHARE_ROWS { return training.share_histograms(rows) }
+    added_in_order(std.tasks.par_map(shares(rows.len())) { share => training.share_histograms(rows[share.from..share.to]) })
+}
+
+priv fn Training.share_histograms(training: Training, rows: [u32]) -> Vec<Vec<Sums>> {
+    let leaf_residuals = gathered(training.residuals, rows)
+    let .Some(Reweighted { weights, .. }) = training.reweighted else {
+        return [feature.histogram(rows, leaf_residuals) for feature in training.features]
+    }
+    let leaf_weights = gathered(weights, rows)
+    [feature.weighted_histogram(rows, leaf_residuals, leaf_weights) for feature in training.features]
+}
+
+priv fn Feature.histogram(feature: Feature, rows: [u32], leaf_residuals: [f64]) -> Vec<Sums> {
+    histogram(feature.binned.codes, rows, leaf_residuals, feature.binned.value_buckets() + 1)
+}
+
+priv fn Feature.weighted_histogram(feature: Feature, rows: [u32], leaf_residuals: [f64], leaf_weights: [f64]) -> Vec<Sums> {
+    weighted_histogram(feature.binned.codes, rows, leaf_residuals, leaf_weights, feature.binned.value_buckets() + 1)
 }

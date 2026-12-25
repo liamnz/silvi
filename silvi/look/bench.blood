@@ -1,5 +1,13 @@
 namespace silvi
 
+pub struct BenchLook {
+    pub rows: u64
+    pub features: u64
+    pub repeats: u64
+    pub cores: u64
+    pub timings: Vec<BenchLook.Timing>
+}
+
 @derive(Copy, Eq) pub enum BenchLook.Step {
     HistogramEveryRow
     HistogramHalfTheRows
@@ -14,28 +22,6 @@ namespace silvi
     pub best_ns: u64
 }
 
-pub struct BenchLook {
-    pub rows: u64
-    pub features: u64
-    pub repeats: u64
-    pub cores: u64
-    pub timings: Vec<BenchLook.Timing>
-}
-
-priv struct BenchData {
-    features: Vec<Vec<u8>>
-    residuals: Vec<f64>
-    every_row: Vec<u32>
-    half_the_rows: Vec<u32>
-    sums: Vec<Sums>
-    scan_order: Vec<u64>
-    bucket_goes_yes: Vec<bool>
-}
-
-priv const BEST_CUT_ROUNDS: u64 = 1000
-
-priv const BENCH_BUCKETS: u64 = 256
-
 pub fn bench(rows: u64, features: u64, repeats: u64) -> BenchLook needs { std.sys.Clock, std.tasks.Tasks } fails { Error } {
     if rows < 1000 || rows > std.u32.MAX.to_u64() || features == 0 || repeats == 0 {
         fail Error {
@@ -48,25 +34,18 @@ pub fn bench(rows: u64, features: u64, repeats: u64) -> BenchLook needs { std.sy
     BenchLook { rows, features, repeats, cores: std.tasks.Tasks.width(), timings }
 }
 
-priv fn BenchData.fastest(data: BenchData, step: BenchLook.Step, repeats: u64) -> u64 needs { std.sys.Clock, std.tasks.Tasks } requires repeats >= 1 {
-    let fastest = data.time(step)
-    for _ in 1..repeats { fastest = std.num.min(fastest, data.time(step)) }
-    fastest
-}
+priv const BEST_CUT_ROUNDS: u64 = 1000
 
-priv fn BenchData.time(data: BenchData, step: BenchLook.Step) -> u64 needs { std.sys.Clock, std.tasks.Tasks } {
-    let timer = std.time.Timer.start()
-    data.run(step)
-    timer.elapsed_ns()
-}
+priv const BENCH_BUCKETS: u64 = 256
 
-priv fn BenchData.items(data: BenchData, step: BenchLook.Step) -> u64 {
-    match step {
-        .HistogramEveryRow | .HistogramOnEveryCore => data.every_row.len() * data.features.len(),
-        .HistogramHalfTheRows => data.half_the_rows.len() * data.features.len(),
-        .BestCut => BEST_CUT_ROUNDS * BENCH_BUCKETS,
-        .Divide => data.every_row.len(),
-    }
+priv struct BenchData {
+    features: Vec<Vec<u8>>
+    residuals: Vec<f64>
+    every_row: Vec<u32>
+    half_the_rows: Vec<u32>
+    sums: Vec<Sums>
+    scan_order: Vec<u64>
+    bucket_goes_yes: Vec<bool>
 }
 
 priv fn BenchData.random(rows: u64, features: u64) -> BenchData {
@@ -81,6 +60,27 @@ priv fn BenchData.random(rows: u64, features: u64) -> BenchData {
         scan_order: [bucket for bucket in 0..BENCH_BUCKETS - 1],
         bucket_goes_yes: [bucket % 2 == 0 for bucket in 0..BENCH_BUCKETS],
     }
+}
+
+priv fn BenchData.items(data: BenchData, step: BenchLook.Step) -> u64 {
+    match step {
+        .HistogramEveryRow | .HistogramOnEveryCore => data.every_row.len() * data.features.len(),
+        .HistogramHalfTheRows => data.half_the_rows.len() * data.features.len(),
+        .BestCut => BEST_CUT_ROUNDS * BENCH_BUCKETS,
+        .Divide => data.every_row.len(),
+    }
+}
+
+priv fn BenchData.fastest(data: BenchData, step: BenchLook.Step, repeats: u64) -> u64 needs { std.sys.Clock, std.tasks.Tasks } requires repeats >= 1 {
+    let fastest = data.time(step)
+    for _ in 1..repeats { fastest = std.num.min(fastest, data.time(step)) }
+    fastest
+}
+
+priv fn BenchData.time(data: BenchData, step: BenchLook.Step) -> u64 needs { std.sys.Clock, std.tasks.Tasks } {
+    let timer = std.time.Timer.start()
+    data.run(step)
+    timer.elapsed_ns()
 }
 
 priv fn BenchData.run(data: BenchData, step: BenchLook.Step) needs { std.tasks.Tasks } {
@@ -106,11 +106,6 @@ priv fn BenchData.run(data: BenchData, step: BenchLook.Step) needs { std.tasks.T
     }
 }
 
-priv fn BenchData.share_histograms(data: BenchData, rows: [u32]) -> Vec<Vec<Sums>> {
-    let leaf_residuals = gathered(data.residuals, rows)
-    [histogram(codes, rows, leaf_residuals, BENCH_BUCKETS) for codes in data.features]
-}
-
 priv fn BenchData.histograms(data: BenchData, rows: [u32]) {
     let seen: u64 = 0
     let leaf_residuals = gathered(data.residuals, rows)
@@ -119,4 +114,9 @@ priv fn BenchData.histograms(data: BenchData, rows: [u32]) {
         seen += sums[0].rows
     }
     let _ = seen.black_box()
+}
+
+priv fn BenchData.share_histograms(data: BenchData, rows: [u32]) -> Vec<Vec<Sums>> {
+    let leaf_residuals = gathered(data.residuals, rows)
+    [histogram(codes, rows, leaf_residuals, BENCH_BUCKETS) for codes in data.features]
 }

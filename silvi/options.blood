@@ -1,0 +1,68 @@
+namespace silvi
+
+@derive(std.Json) pub struct Fit.Options {
+    pub trees: u64 = 100
+    pub step_size: f64 = 0.1
+    pub max_leaves: u64 = 31
+    pub min_rows: u64 = 20
+    pub held_out: Option<HeldOut> = .Some(HeldOut { share: 0.2, seed: 1 })
+    pub patience: Option<u64> = .Some(20)
+    pub family: Option<Family> = .None
+    pub probability_of: Option<str> = .None
+}
+
+@derive(Copy, std.Json) pub struct HeldOut {
+    pub share: f64
+    pub seed: u64
+}
+
+pub fn Fit.Options.asked(options: Fit.Options) -> Family.Choice {
+    Family.Choice { family: options.family, probability_of: options.probability_of.clone() }
+}
+
+pub fn Fit.Options.validate(options: Fit.Options) fails { Error } {
+    validate_min_rows(options.min_rows)?
+    validate_max_leaves(options.max_leaves)?
+    if options.held_out is .Some(HeldOut { share, .. }) && !(share > 0.0 && share <= 0.9) {
+        fail Error {
+            message: "The share of rows to hold out must be above 0 and at most 0.9, but it was $share.",
+            advice: "The usual setting is 0.2, which holds out one row in five.",
+        }
+    }
+    if options.patience is .Some(0) {
+        fail Error {
+            message: "The patience must be at least 1 tree.",
+            advice: "The usual setting is 20: stop once 20 trees in a row have not improved the error on held-out rows.",
+        }
+    }
+    if options.trees == 0 {
+        fail Error {
+            message: "A fit needs at least 1 tree.",
+            advice: "The usual setting is 100.",
+        }
+    }
+    if !(options.step_size > 0.0 && options.step_size <= 1.0) {
+        fail Error {
+            message: "The step size must be above 0 and at most 1, but it was ${options.step_size}.",
+            advice: "The usual setting is 0.1: each tree moves the predictions a tenth of the way it suggests.",
+        }
+    }
+}
+
+priv fn validate_min_rows(min_rows: u64) fails { Error } {
+    if min_rows == 0 {
+        fail Error {
+            message: "The fewest rows on each side of a split must be at least 1.",
+            advice: "A split has to leave some rows on both sides. The usual setting is 20.",
+        }
+    }
+}
+
+priv fn validate_max_leaves(max_leaves: u64) fails { Error } {
+    if max_leaves < 2 {
+        fail Error {
+            message: "A tree needs at least 2 leaves, but the most allowed was $max_leaves.",
+            advice: "One question makes 2 leaves. LightGBM's usual setting is 31.",
+        }
+    }
+}

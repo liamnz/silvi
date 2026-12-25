@@ -12,8 +12,9 @@ pub struct Binned {
     pub codes: Vec<u8>
 }
 
-pub fn Binned.value_buckets(binned: Binned) -> u64 {
-    binned.bins.value_buckets()
+pub struct Feature {
+    pub name: str
+    pub binned: Binned
 }
 
 @derive(Copy) pub struct TooManyLevels {
@@ -49,6 +50,10 @@ pub fn Bins.value_buckets(bins: Bins) -> u64 {
     }
 }
 
+pub fn Binned.value_buckets(binned: Binned) -> u64 {
+    binned.bins.value_buckets()
+}
+
 pub fn Bins.codes(bins: Bins, column: Column) -> Vec<u8> {
     let missing_bucket = bins.value_buckets().to_u8()
     match bins {
@@ -74,11 +79,6 @@ priv fn bucket_of(cuts: [f64], x: f64) -> u8 {
     low.to_u8()
 }
 
-@derive(Copy) priv struct Tally {
-    value: f64
-    rows: u64
-}
-
 priv fn cuts_for(numbers: [f64], limit: u64) -> Vec<f64> {
     let tallies = tally(numbers)
     let cuts: Vec<f64> = []
@@ -100,6 +100,11 @@ priv fn cuts_for(numbers: [f64], limit: u64) -> Vec<f64> {
     cuts
 }
 
+@derive(Copy) priv struct Tally {
+    value: f64
+    rows: u64
+}
+
 priv fn tally(numbers: [f64]) -> Vec<Tally> {
     let tallies: Vec<Tally> = []
     for x in sorted_present(numbers) {
@@ -113,58 +118,8 @@ priv fn tally(numbers: [f64]) -> Vec<Tally> {
     tallies
 }
 
-pub struct BinsLook {
-    pub column: str
-    pub rows: u64
-    pub distinct: u64
-    pub limit: u64
-    pub buckets: Vec<BinsLook.Bucket>
-    pub missing: u64
-}
-
-pub struct BinsLook.Bucket {
-    pub holds: BinsLook.Holds
-    pub rows: u64
-}
-
-pub enum BinsLook.Holds {
-    Range { from: Option<f64>, to: Option<f64> }
-    Level(str)
-}
-
-pub fn bins(path: str, column: str, limit: u64) -> BinsLook needs { std.sys.Fs } fails { Error } {
-    read(path)?.bins_look(column, limit)?
-}
-
-pub fn Table.bins_look(table: Table, column: str, limit: u64) -> BinsLook fails { Error } {
-    if limit < 2 || limit > BUCKET_LIMIT {
-        fail Error {
-            message: "The most buckets must be from 2 to $BUCKET_LIMIT, but it was $limit.",
-            advice: "A bucket number has to fit in one byte, with one bucket kept for missing values.",
-        }
-    }
-    let found = table.column(column)?
-    let binned = found.binned(limit) catch {
-        TooManyLevels { levels, .. } => fail Error {
-            message: "The text column \"$column\" has $levels distinct values, and at most $limit fit in buckets.",
-            advice: "silvi can't group rare text values yet.",
-        }
-    }
-    let value_buckets = binned.value_buckets()
-    let rows: Vec<u64> = Vec.filled(value_buckets + 1, 0)
-    for code in binned.codes { rows[code.to_u64()] += 1 }
-    let buckets = match binned.bins {
-        .Cuts(cuts) => [BinsLook.Bucket {
-            holds: .Range {
-                from: if b == 0 { .None } else { .Some(cuts[b - 1]) },
-                to: if b == cuts.len() { .None } else { .Some(cuts[b]) },
-            },
-            rows: rows[b],
-        } for b in 0..value_buckets],
-        .Levels(levels) => [BinsLook.Bucket { holds: .Level(levels[b].clone()), rows: rows[b] } for b in 0..value_buckets],
-    }
-    BinsLook {
-        column: column.clone(), rows: table.rows, distinct: found.summary().distinct,
-        limit, buckets, missing: found.missing,
-    }
+priv fn sorted_present(numbers: [f64]) -> Vec<f64> {
+    let present = [x for x in numbers if !std.f64.is_nan(x)]
+    std.slice.sort_f64(mut present)
+    present
 }
