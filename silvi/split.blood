@@ -7,24 +7,24 @@ pub struct Choice {
     pub no: Sums
     pub missing_rows: u64
     pub missing_go: Side
-    pub loss_removed: f64
+    pub explained: f64
     pub bucket_goes_yes: Vec<bool>
 }
 
-pub fn Training.choice(training: Training, feature: u64, sums: [Sums], min_rows: u64) -> Option<Choice> requires min_rows >= 1 {
-    let binned = training.features[feature].binned
+pub fn Feature.choice(feature: Feature, at: u64, sums: [Sums], min_rows: u64) -> Option<Choice> requires min_rows >= 1 {
+    let bins = feature.binned.bins
     let missing_bucket = sums.len() - 1
-    let order = match binned.bins {
+    let order = match bins {
         .Cuts(_) => [bucket for bucket in 0..missing_bucket],
         .Levels(_) => order_by_mean_residual(sums),
     }
     let cut = best_cut(sums, order, min_rows)?
     let first = order[..cut.first_buckets]
     let second = order[cut.first_buckets..]
-    let yes_half: Half = if binned.bins is .Levels(_) && second.len() > 0 && second.len() < first.len() { .Second } else { .First }
+    let yes_half: Half = if bins is .Levels(_) && second.len() > 0 && second.len() < first.len() { .Second } else { .First }
     let yes_buckets = if yes_half == .First { first } else { second }
     let question: Question = if second.is_empty() { .Present } else {
-        match binned.bins {
+        match bins {
             .Cuts(cuts) => .Below { cut: cuts[cut.first_buckets - 1] },
             .Levels(levels) => .OneOf { levels: [levels[bucket].clone() for bucket in yes_buckets] },
         }
@@ -34,24 +34,22 @@ pub fn Training.choice(training: Training, feature: u64, sums: [Sums], min_rows:
     for bucket in yes_buckets { bucket_goes_yes[bucket] = true }
     bucket_goes_yes[missing_bucket] = missing_go == .Yes
     .Some(Choice {
-        feature,
+        feature: at,
         question,
         yes: if yes_half == .First { cut.first } else { cut.second },
         no: if yes_half == .First { cut.second } else { cut.first },
         missing_rows: sums[missing_bucket].rows,
         missing_go,
-        loss_removed: cut.loss_removed * training.family.loss_removed_per_gain() / training.fit_rows.len().to_f64(),
+        explained: cut.explained,
         bucket_goes_yes,
     })
 }
 
-pub fn Training.best_choice(training: Training, histograms: [Vec<Sums>], min_rows: u64) -> Option<Choice> requires min_rows >= 1 {
+priv fn best_choice(features: [Feature], histograms: [Vec<Sums>], min_rows: u64) -> Option<Choice> requires min_rows >= 1 {
     let best: Option<Choice> = .None
-    for feature in 0..histograms.len() {
-        let .Some(choice) = training.choice(feature, histograms[feature], min_rows) else { continue }
-        if choice.loss_removed > (if best is .Some(leader) { leader.loss_removed } else { 0.0 }) {
-            best = .Some(choice)
-        }
+    for at in 0..histograms.len() {
+        let .Some(choice) = features[at].choice(at, histograms[at], min_rows) else { continue }
+        if choice.explained > (if best is .Some(leader) { leader.explained } else { 0.0 }) { best = .Some(choice) }
     }
     best
 }

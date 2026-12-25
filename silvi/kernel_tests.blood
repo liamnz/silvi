@@ -12,7 +12,7 @@ test "the best cut separates low residuals from high ones" {
     let sums = histogram([0, 1, 2, 3], [0, 1, 2, 3], [-1.0, -1.0, 1.0, 1.0], 5)
     let .Some(cut) = best_cut(sums, [0, 1, 2, 3], 1) else { assert false; return }
     assert cut.first_buckets == 2
-    assert cut.loss_removed == 4.0
+    assert cut.explained == 4.0
 }
 
 test "missing rows go to the side they resemble" {

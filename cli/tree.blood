@@ -1,13 +1,13 @@
 namespace silvi_cli
 
-priv fn tree(file: str, outcome: str, asked: silvi.Family.Choice, leaves: u64, min_rows: u64) -> str needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } fails { silvi.Error } {
+priv fn tree(file: str, outcome: str, asked: silvi.Outcome.Asked, leaves: u64, min_rows: u64) -> str needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } fails { silvi.Error } {
     let timer = std.time.Timer.start()
     let look = silvi.tree(file, outcome, asked, leaves, min_rows)?
     let took = duration(timer)
-    let before = shown_loss(look.family, look.loss)
-    let after = shown_loss(look.family, look.loss_after)
+    let before = shown_loss(look.outcome.family, look.loss)
+    let after = shown_loss(look.outcome.family, look.loss_after)
 
-    let out = if look.family == .Binary { "One tree estimating ${subject(look.outcome, look.family, look.probability_of)}, from $file\n" } else { "One tree predicting ${look.outcome} from $file\n" }
+    let out = if look.outcome.family == .Binary { "One tree estimating ${subject(look.outcome)}, from $file\n" } else { "One tree predicting ${look.outcome.name} from $file\n" }
     out.push("${count(look.rows)} rows")
     if look.without_outcome > 0 { out.push(", after leaving out ${count(look.without_outcome)} with no outcome") }
     out.push("\n\n")
@@ -21,7 +21,7 @@ priv fn tree(file: str, outcome: str, asked: silvi.Family.Choice, leaves: u64, m
     for skipped in look.skipped {
         out.push("${skipped.column} was ${why_skipped(skipped.reason, min_rows)}.\n")
     }
-    out.push("${count(look.tree.leaves())} leaves, grown in $took. The ${loss_name(look.family)} falls from ${number(before)} to ${number(after)}, down ${percent(1.0 - after / before)}.\n")
+    out.push("${count(look.tree.leaves())} leaves, grown in $took. The ${loss_name(look.outcome.family)} falls from ${number(before)} to ${number(after)}, down ${percent(1.0 - after / before)}.\n")
     if look.tree.leaves() > 2 {
         out.push("The numbers in brackets are the order of growth. Each time, silvi split the leaf\nwhere one more question removed the most loss.\n")
     }
@@ -30,9 +30,9 @@ priv fn tree(file: str, outcome: str, asked: silvi.Family.Choice, leaves: u64, m
 
 priv fn draw(mut out: str, look: silvi.TreeLook, at: silvi.Tree.NodeId, indent: str) {
     match look.tree.node(at) {
-        .Leaf { rows, value } => out.push("predict ${number(look.family.mean(look.start + value))} for ${silvi_cli.rows(rows)}\n"),
+        .Leaf { rows, value } => out.push("predict ${number(look.outcome.family.mean(look.start + value))} for ${silvi_cli.rows(rows)}\n"),
         .Split { column, question, missing_rows, missing_go, loss_removed, grown, yes, no, .. } => {
-            out.push("[$grown] $column ${short(question)}?  removes ${if look.family == .Binary { "about " } else { "" }}${percent(loss_removed / look.loss)} of the loss")
+            out.push("[$grown] $column ${short(question)}?  removes ${if look.outcome.family == .Binary { "about " } else { "" }}${percent(loss_removed / look.loss)} of the loss")
             if missing_rows > 0 {
                 out.push(", ${count(missing_rows)} with no value go to ${missing_go.name()}")
             }

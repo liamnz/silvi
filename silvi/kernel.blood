@@ -22,7 +22,7 @@ pub fn Sums.mean_residual(sums: Sums) -> f64 {
     if sums.weight > 0.0 { sums.weighted_residual / sums.weight } else { 0.0 }
 }
 
-priv fn Sums.loss_removed(sums: Sums) -> f64 {
+priv fn Sums.explained(sums: Sums) -> f64 {
     if sums.weight > 0.0 { sums.weighted_residual * sums.weighted_residual / sums.weight } else { 0.0 }
 }
 
@@ -127,7 +127,7 @@ priv struct Cut {
     pub missing: Half
     pub first: Sums
     pub second: Sums
-    pub loss_removed: f64
+    pub explained: f64
 }
 
 priv fn best_cut(histogram: [Sums], order: [u64], min_rows: u64) -> Option<Cut>
@@ -145,9 +145,9 @@ priv fn best_cut(histogram: [Sums], order: [u64], min_rows: u64) -> Option<Cut>
             let second = total.minus(first)
             if first.rows < min_rows || second.rows < min_rows { continue }
             if first.weight < MIN_WEIGHT || second.weight < MIN_WEIGHT { continue }
-            let loss_removed = first.loss_removed() + second.loss_removed() - total.loss_removed()
-            if loss_removed > (if best is .Some(cut) { cut.loss_removed } else { 0.0 }) {
-                best = .Some(Cut { first_buckets, missing: half, first, second, loss_removed })
+            let explained = first.explained() + second.explained() - total.explained()
+            if explained > (if best is .Some(cut) { cut.explained } else { 0.0 }) {
+                best = .Some(Cut { first_buckets, missing: half, first, second, explained })
             }
         }
     }

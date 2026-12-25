@@ -11,8 +11,8 @@ priv fn fit(file: str, outcome: str, options: silvi.Fit.Options, save_to: str) -
     let kept = fitted.model.ensemble.trees.len()
     let has_held_out = record.held_out_rows > 0
 
-    let family = fitted.model.family
-    let out = if family == .Binary { "Estimating ${subject(fitted.model.outcome, family, fitted.model.probability_of)}, from $file\n" } else { "Fitting ${fitted.model.outcome} from $file\n" }
+    let family = fitted.model.outcome.family
+    let out = if family == .Binary { "Estimating ${subject(fitted.model.outcome)}, from $file\n" } else { "Fitting ${fitted.model.outcome.name} from $file\n" }
     out.push("${rows(record.fit_rows)} to learn from")
     if has_held_out { out.push(", ${rows(record.held_out_rows)} held out to check on") }
     if fitted.without_outcome > 0 { out.push(", ${rows(fitted.without_outcome)} left out for having no outcome") }

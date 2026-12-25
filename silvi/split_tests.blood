@@ -1,13 +1,13 @@
 namespace silvi
 
 priv fn best(csv: str, min_rows: u64) -> SplitLook.Candidate needs { std.tasks.Tasks } fails { Error, NotFound } {
-    let look = Table.parse_csv(csv)?.split_look("y", Family.Choice {}, min_rows)?
+    let look = Table.parse_csv(csv)?.split_look("y", Outcome.Asked {}, min_rows)?
     look.candidates.get(0)?
 }
 
 test "before any split the prediction is the average outcome" {
     provide { std.tasks.PoolTasks } {
-        let look = Table.parse_csv("x,y\n1,10\n2,10\n3,20\n4,20\n")?.split_look("y", Family.Choice {}, 1)?
+        let look = Table.parse_csv("x,y\n1,10\n2,10\n3,20\n4,20\n")?.split_look("y", Outcome.Asked {}, 1)?
         assert look.start == 15.0
         assert look.loss == 25.0
     }
@@ -42,7 +42,7 @@ test "a text column's question names the smaller group" {
 
 test "rows with no outcome are left out" {
     provide { std.tasks.PoolTasks } {
-        let look = Table.parse_csv("x,y\n1,1\n2,\n3,3\n")?.split_look("y", Family.Choice {}, 1)?
+        let look = Table.parse_csv("x,y\n1,1\n2,\n3,3\n")?.split_look("y", Outcome.Asked {}, 1)?
         assert look.rows == 2
         assert look.without_outcome == 1
     }
@@ -67,7 +67,7 @@ test "when only missing rows differ the question is whether there is a value" {
 
 test "a column with no allowed split is skipped with the reason" {
     provide { std.tasks.PoolTasks } {
-        let look = Table.parse_csv("x,y\n1,1\n2,2\n3,3\n")?.split_look("y", Family.Choice {}, 2)?
+        let look = Table.parse_csv("x,y\n1,1\n2,2\n3,3\n")?.split_look("y", Outcome.Asked {}, 2)?
         assert look.candidates.is_empty()
         assert look.skipped[0].reason is .NoAllowedCut
     }

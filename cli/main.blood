@@ -122,8 +122,8 @@ pub fn run(command: Command) -> str needs { std.sys.Fs, std.sys.Clock, std.tasks
     match command {
         .Columns { file } => columns(file)?,
         .Bins { file, column, buckets, all } => bins(file, column, buckets, all)?,
-        .Split { file, outcome, family, probability_of, min_rows } => split(file, outcome, silvi.Family.Choice.from_words(family, probability_of)?, min_rows)?,
-        .Tree { file, outcome, family, probability_of, leaves, min_rows } => tree(file, outcome, silvi.Family.Choice.from_words(family, probability_of)?, leaves, min_rows)?,
+        .Split { file, outcome, family, probability_of, min_rows } => split(file, outcome, silvi.Outcome.Asked.from_words(family, probability_of)?, min_rows)?,
+        .Tree { file, outcome, family, probability_of, leaves, min_rows } => tree(file, outcome, silvi.Outcome.Asked.from_words(family, probability_of)?, leaves, min_rows)?,
         .Fit { file, outcome, family, probability_of, trees, step_size, leaves, min_rows, held_out, seed, patience, save } => fit(file, outcome, silvi.Fit.Options {
             trees, step_size, max_leaves: leaves, min_rows, held_out: if held_out == 0.0 { .None } else { .Some(silvi.HeldOut { share: held_out, seed }) },
             patience: if patience == 0 { .None } else { .Some(patience) },

@@ -52,7 +52,14 @@ pub fn Family.mean_loss(family: Family, outcomes: [f64], scores: [f64]) -> Optio
     if rows == 0 { .None } else { .Some(sum / rows.to_f64()) }
 }
 
-pub fn Family.loss_removed_per_gain(family: Family) -> f64 {
+pub fn Family.working_weight(family: Family, mean: f64) -> Option<f64> {
+    match family {
+        .Normal => .None,
+        .Binary => .Some(mean * (1.0 - mean)),
+    }
+}
+
+pub fn Family.loss_removed_per_explained(family: Family) -> f64 {
     match family {
         .Normal => 1.0,
         .Binary => 0.5,

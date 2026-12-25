@@ -1,11 +1,9 @@
 namespace silvi
 
 pub struct SplitLook {
-    pub outcome: str
+    pub outcome: Outcome
     pub rows: u64
     pub without_outcome: u64
-    pub family: Family
-    pub probability_of: Option<str>
     pub start: f64
     pub loss: f64
     pub candidates: Vec<SplitLook.Candidate>
@@ -27,21 +25,22 @@ pub struct SplitLook.Candidate {
     pub prediction: f64
 }
 
-pub fn split(path: str, outcome: str, asked: Family.Choice, min_rows: u64) -> SplitLook needs { std.sys.Fs, std.tasks.Tasks } fails { Error } {
+pub fn split(path: str, outcome: str, asked: Outcome.Asked, min_rows: u64) -> SplitLook needs { std.sys.Fs, std.tasks.Tasks } fails { Error } {
     read(path)?.split_look(outcome, asked, min_rows)?
 }
 
-pub fn Table.split_look(table: Table, outcome: str, asked: Family.Choice, min_rows: u64) -> SplitLook needs { std.tasks.Tasks } fails { Error } {
+pub fn Table.split_look(table: Table, outcome: str, asked: Outcome.Asked, min_rows: u64) -> SplitLook needs { std.tasks.Tasks } fails { Error } {
     validate_min_rows(min_rows)?
     let training = table.training(outcome, asked, .None)?
     let loss = training.loss()
     let candidates: Vec<SplitLook.Candidate> = []
     let without_cut: Vec<Skipped> = []
-    let histograms = training.histograms(training.fit_rows)
-    let mean = training.family.mean(training.start)
-    for feature in 0..training.features.len() {
-        let column = training.features[feature].name.clone()
-        if move training.choice(feature, histograms[feature], min_rows) is .Some(choice) {
+    let family = training.outcome.family
+    let sums = histograms(training.features, training.working, training.rows.fit)
+    let mean = family.mean(training.start)
+    for at in 0..training.features.len() {
+        let column = training.features[at].name.clone()
+        if move training.features[at].choice(at, sums[at], min_rows) is .Some(choice) {
             candidates.push(SplitLook.Candidate {
                 column,
                 question: choice.question,
@@ -49,7 +48,7 @@ pub fn Table.split_look(table: Table, outcome: str, asked: Family.Choice, min_ro
                 no: SplitLook.Side { rows: choice.no.rows, prediction: mean + choice.no.weighted_residual / choice.no.rows.to_f64() },
                 missing_rows: choice.missing_rows,
                 missing_go: choice.missing_go,
-                loss: training.family.loss_after_first_split(loss, mean, choice, training.fit_rows.len()),
+                loss: training.loss_after_first_split(loss, mean, choice),
             })
         } else {
             without_cut.push(Skipped { column, reason: .NoAllowedCut })
@@ -59,16 +58,16 @@ pub fn Table.split_look(table: Table, outcome: str, asked: Family.Choice, min_ro
     let skipped = training.skipped
     skipped.append_move(move without_cut)
     SplitLook {
-        outcome: training.outcome, rows: training.fit_rows.len(), without_outcome: training.without_outcome,
-        family: training.family, probability_of: training.probability_of,
+        outcome: training.outcome, rows: training.rows.fit.len(), without_outcome: training.without_outcome,
         start: mean, loss, candidates, skipped,
     }
 }
 
-priv fn Family.loss_after_first_split(family: Family, loss: f64, mean: f64, choice: Choice, rows: u64) -> f64 {
-    match family {
-        .Normal => std.num.max(loss - choice.loss_removed, 0.0),
-        .Binary => (log_loss_at_own_rate(choice.yes, mean) + log_loss_at_own_rate(choice.no, mean)) / rows.to_f64(),
+priv fn Training.loss_after_first_split(training: Training, loss: f64, mean: f64, choice: Choice) -> f64 {
+    let rows = training.rows.fit.len().to_f64()
+    match training.outcome.family {
+        .Normal => std.num.max(loss - choice.explained / rows, 0.0),
+        .Binary => (log_loss_at_own_rate(choice.yes, mean) + log_loss_at_own_rate(choice.no, mean)) / rows,
     }
 }
 

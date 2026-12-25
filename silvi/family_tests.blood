@@ -14,9 +14,9 @@ priv fn near(a: f64, b: f64) -> bool {
 
 test "an outcome of 0s and 1s is read as binary, and other numbers as normal" {
     provide { std.tasks.PoolTasks } {
-        assert Table.parse_csv(WET)?.fit("wet", one_full_step())?.model.family == .Binary
-        assert Table.parse_csv("rain,wet\n1,0\n2,0\n3,1\n4,2\n")?.fit("wet", one_full_step())?.model.family == .Normal
-        assert Table.parse_csv("rain,wet\n1,1\n2,1\n3,1\n4,1\n")?.fit("wet", one_full_step())?.model.family == .Normal
+        assert Table.parse_csv(WET)?.fit("wet", one_full_step())?.model.outcome.family == .Binary
+        assert Table.parse_csv("rain,wet\n1,0\n2,0\n3,1\n4,2\n")?.fit("wet", one_full_step())?.model.outcome.family == .Normal
+        assert Table.parse_csv("rain,wet\n1,1\n2,1\n3,1\n4,1\n")?.fit("wet", one_full_step())?.model.outcome.family == .Normal
     }
 }
 
@@ -46,15 +46,15 @@ test "a binary fit lowers the log loss and reports the same loss when it predict
 test "a text outcome estimates the probability of its yes" {
     provide { std.tasks.PoolTasks } {
         let model = Table.parse_csv(PASSED)?.fit("passed", one_full_step())?.model
-        assert model.family == .Binary
-        assert model.probability_of is .Some("yes")
+        assert model.outcome.family == .Binary
+        assert model.outcome.probability_of is .Some("yes")
     }
 }
 
 test "with no word for yes, the rarer value is the one estimated" {
     provide { std.tasks.PoolTasks } {
         let model = Table.parse_csv("x,colour\n1,red\n2,red\n3,red\n4,blue\n")?.fit("colour", one_full_step())?.model
-        assert model.probability_of is .Some("blue")
+        assert model.outcome.probability_of is .Some("blue")
     }
 }
 
@@ -71,9 +71,9 @@ test "a binary model reads back from its file text" {
     provide { std.tasks.PoolTasks } {
         let model = Table.parse_csv(PASSED)?.fit("passed", one_full_step())?.model
         let read = Model.parse_json(model.to_json())?
-        assert read.family == .Binary
-        assert read.probability_of is .Some("yes")
-        assert read.otherwise is .Some("no")
+        assert read.outcome.family == .Binary
+        assert read.outcome.probability_of is .Some("yes")
+        assert read.outcome.otherwise is .Some("no")
     }
 }
 
@@ -109,7 +109,7 @@ test "a binary fit with held-out rows records their log loss" {
         let rows = ["${at % 10},${if (at * 7) % 10 < at % 10 { "1" } else { "0" }}" for at in 0..400u64]
         let fit = Table.parse_csv("x,y\n${std.text.join(rows, "\n")}\n")?.fit("y", Fit.Options { trees: 20, min_rows: 1 })?
         let rounds = fit.model.fitted.rounds
-        assert fit.model.family == .Binary
+        assert fit.model.outcome.family == .Binary
         assert (rounds[rounds.len() - 1].held_out_loss ?? 9.0) < (rounds[0].held_out_loss ?? 0.0)
     }
 }
@@ -123,7 +123,7 @@ test "a side whose summed weight is too small is not split off" {
 
 test "the first split of a binary outcome shows each side's own rate and the log loss it gives" {
     provide { std.tasks.PoolTasks } {
-        let look = Table.parse_csv("x,y\n1,0\n2,0\n3,0\n4,1\n5,1\n6,1\n7,1\n8,0\n")?.split_look("y", Family.Choice {}, 4)?
+        let look = Table.parse_csv("x,y\n1,0\n2,0\n3,0\n4,1\n5,1\n6,1\n7,1\n8,0\n")?.split_look("y", Outcome.Asked {}, 4)?
         let best = look.candidates[0]
         assert near(best.yes.prediction, 0.25) && near(best.no.prediction, 0.75)
         assert near(best.loss, -(0.75 * std.f64.ln(0.75) + 0.25 * std.f64.ln(0.25)))

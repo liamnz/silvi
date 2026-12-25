@@ -1,13 +1,13 @@
 namespace silvi_cli
 
-priv fn split(file: str, outcome: str, asked: silvi.Family.Choice, min_rows: u64) -> str needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } fails { silvi.Error } {
+priv fn split(file: str, outcome: str, asked: silvi.Outcome.Asked, min_rows: u64) -> str needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } fails { silvi.Error } {
     let timer = std.time.Timer.start()
     let look = silvi.split(file, outcome, asked, min_rows)?
     let took = duration(timer)
-    let before = shown_loss(look.family, look.loss)
+    let before = shown_loss(look.outcome.family, look.loss)
 
-    let binary = look.family == .Binary
-    let out = if binary { "Estimating ${subject(look.outcome, look.family, look.probability_of)}, from $file\n" } else { "Predicting ${look.outcome} from $file\n" }
+    let binary = look.outcome.family == .Binary
+    let out = if binary { "Estimating ${subject(look.outcome)}, from $file\n" } else { "Predicting ${look.outcome.name} from $file\n" }
     out.push("${count(look.rows)} rows")
     if look.without_outcome > 0 { out.push(", after leaving out ${count(look.without_outcome)} with no outcome") }
     out.push("\n\n")
@@ -24,7 +24,7 @@ priv fn split(file: str, outcome: str, asked: silvi.Family.Choice, min_rows: u64
         return out
     }
     let best = look.candidates[0]
-    let after = shown_loss(look.family, best.loss)
+    let after = shown_loss(look.outcome.family, best.loss)
     let rows_width = std.num.max(std.text.str_width(count(best.yes.rows)), std.text.str_width(count(best.no.rows)))
     out.push("The best first question, out of every column and every bucket:\n\n")
     out.push("  ${full(best.column, best.question)}?\n")
@@ -33,7 +33,7 @@ priv fn split(file: str, outcome: str, asked: silvi.Family.Choice, min_rows: u64
     if best.missing_rows > 0 {
         out.push("The ${count(best.missing_rows)} rows with no ${best.column} go to \"${best.missing_go.name()}\", the side they resemble more.\n")
     }
-    out.push("Now the ${loss_name(look.family)} is ${number(after)}, down ${percent(1.0 - after / before)}.\n\n")
+    out.push("Now the ${loss_name(look.outcome.family)} is ${number(after)}, down ${percent(1.0 - after / before)}.\n\n")
 
     out.push("Why not another column? Each column's best question, and the share of the loss it removes:\n\n")
     let column_width: u64 = 6
@@ -54,7 +54,7 @@ priv fn split(file: str, outcome: str, asked: silvi.Family.Choice, min_rows: u64
         out.push("  ${left(skipped.column, column_width)}  ${why_skipped(skipped.reason, min_rows)}\n")
     }
     out.push("\nFound in $took. A tree is this step repeated: ask the best question, then do the same on each side.\n")
-    out.push("Next: silvi tree $file --outcome ${look.outcome} --leaves 6\n")
+    out.push("Next: silvi tree $file --outcome ${look.outcome.name} --leaves 6\n")
     out
 }
 

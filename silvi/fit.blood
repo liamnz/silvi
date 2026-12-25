@@ -51,9 +51,13 @@ pub fn Table.fit(table: Table, outcome: str, options: Fit.Options) -> Fit needs 
         grown, ended, replaced_model: false,
         without_outcome: training.without_outcome,
         model: Model {
-            format: MODEL_FORMAT, outcome: training.outcome, family: training.family, probability_of: training.probability_of, otherwise: training.otherwise, options: options.clone(), features: training.model_features(), ensemble,
+            format: MODEL_FORMAT,
+            outcome: training.outcome,
+            options: options.clone(),
+            features: [feature.in_model() for feature in training.features],
+            ensemble,
             fitted: Model.Fitted {
-                fit_rows: training.fit_rows.len(), held_out_rows: training.held_out_rows.len(),
+                fit_rows: training.rows.fit.len(), held_out_rows: training.rows.held_out.len(),
                 data_digest: table.digest(), rounds,
             },
         },

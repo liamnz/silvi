@@ -1,0 +1,53 @@
+namespace silvi
+
+pub struct Rows {
+    pub fit: Vec<u32>
+    pub held_out: Vec<u32>
+}
+
+pub struct Working {
+    pub outcomes: Vec<f64>
+    pub scores: Vec<f64>
+    pub residuals: Vec<f64>
+    pub weights: Option<Vec<f64>>
+}
+
+pub fn Working.at_mean(family: Family, move outcomes: Vec<f64>, mean: f64) -> Working {
+    let weights: Option<Vec<f64>> = if family.working_weight(mean) is .Some(weight) { .Some(Vec.filled(outcomes.len(), weight)) } else { .None }
+    Working {
+        scores: Vec.filled(outcomes.len(), family.score(mean)),
+        residuals: [outcome - mean for outcome in outcomes],
+        weights,
+        outcomes,
+    }
+}
+
+pub fn Working.move_rows(mut working: Working, family: Family, rows: [u32], by: f64) {
+    let .Some(weights) = std.mem.take(mut working.weights) else {
+        for row in rows { let _ = working.move_row(family, row.to_u64(), by) }
+        return
+    }
+    for row in rows {
+        let mean = working.move_row(family, row.to_u64(), by)
+        if family.working_weight(mean) is .Some(weight) { weights[row.to_u64()] = weight }
+    }
+    working.weights = .Some(weights)
+}
+
+priv fn Working.move_row(mut working: Working, family: Family, at: u64, by: f64) -> f64 {
+    working.scores[at] += by
+    let mean = family.mean(working.scores[at])
+    working.residuals[at] = working.outcomes[at] - mean
+    mean
+}
+
+pub fn Working.mean_loss(working: Working, family: Family, rows: [u32]) -> f64 requires rows.len() >= 1 {
+    let sum = 0.0
+    for row in rows { sum += family.loss(working.outcomes[row.to_u64()], working.scores[row.to_u64()]) }
+    sum / rows.len().to_f64()
+}
+
+pub fn Working.total(working: Working, rows: [u32]) -> Sums {
+    let leaf_residuals = gathered(working.residuals, rows)
+    if working.weights is .Some(weights) { weighted_total(leaf_residuals, gathered(weights, rows)) } else { total(leaf_residuals) }
+}

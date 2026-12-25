@@ -1,29 +1,34 @@
 namespace silvi
 
-pub struct Family.Choice {
+@derive(std.Json) pub struct Outcome {
+    @std.Json(rename: "outcome") pub name: str
+    pub family: Family
+    pub probability_of: Option<str>
+    pub otherwise: Option<str>
+}
+
+pub struct Outcome.Asked {
     pub family: Option<Family> = .None
     pub probability_of: Option<str> = .None
 }
 
-pub fn Family.Choice.from_words(family: Option<str>, probability_of: Option<str>) -> Family.Choice fails { Error } {
-    Family.Choice { family: if family is .Some(name) { .Some(Family.parse(name)?) } else { .None }, probability_of: probability_of.clone() }
+pub fn Outcome.Asked.from_words(family: Option<str>, probability_of: Option<str>) -> Outcome.Asked fails { Error } {
+    Outcome.Asked { family: if family is .Some(name) { .Some(Family.parse(name)?) } else { .None }, probability_of: probability_of.clone() }
 }
 
 pub struct Outcomes {
-    pub family: Family
-    pub probability_of: Option<str>
-    pub otherwise: Option<str>
+    pub outcome: Outcome
     pub values: Vec<f64>
 }
 
-pub fn Column.outcomes(column: Column, asked: Family.Choice) -> Outcomes fails { Error } {
+pub fn Column.outcomes(column: Column, asked: Outcome.Asked) -> Outcomes fails { Error } {
     match column.values {
         .Numbers(numbers) => number_outcomes(column.name, numbers, asked)?,
         .Text { codes, levels } => text_outcomes(column.name, codes, levels, asked)?,
     }
 }
 
-priv fn number_outcomes(name: str, numbers: [f64], asked: Family.Choice) -> Outcomes fails { Error } {
+priv fn number_outcomes(name: str, numbers: [f64], asked: Outcome.Asked) -> Outcomes fails { Error } {
     if asked.probability_of is .Some(_) {
         fail Error {
             message: "The outcome column \"$name\" holds numbers, and --probability-of chooses between two text values.",
@@ -38,7 +43,10 @@ priv fn number_outcomes(name: str, numbers: [f64], asked: Family.Choice) -> Outc
             advice: "Use --family normal to predict the number itself, or choose an outcome column of 0s and 1s.",
         }
     }
-    Outcomes { family, probability_of: .None, otherwise: .None, values: [x for x in numbers] }
+    Outcomes {
+        outcome: Outcome { name: name.clone(), family, probability_of: .None, otherwise: .None },
+        values: [x for x in numbers],
+    }
 }
 
 priv fn holds_zeros_and_ones(numbers: [f64]) -> Option<bool> {
@@ -58,7 +66,7 @@ priv fn holds_zeros_and_ones(numbers: [f64]) -> Option<bool> {
 
 priv const AFFIRMATIVE: [str; 6] = ["yes", "true", "y", "t", "positive", "success"]
 
-priv fn text_outcomes(name: str, codes: [Option<u32>], levels: [str], asked: Family.Choice) -> Outcomes fails { Error } {
+priv fn text_outcomes(name: str, codes: [Option<u32>], levels: [str], asked: Outcome.Asked) -> Outcomes fails { Error } {
     if asked.family is .Some(.Normal) {
         fail Error {
             message: "The outcome column \"$name\" holds text, and the normal family predicts a number.",
@@ -94,7 +102,7 @@ priv fn text_outcomes(name: str, codes: [Option<u32>], levels: [str], asked: Fam
     }
     let no = if yes == seen[0] { seen[1] } else { seen[0] }
     Outcomes {
-        family: .Binary, probability_of: .Some(levels[yes].clone()), otherwise: .Some(levels[no].clone()),
+        outcome: Outcome { name: name.clone(), family: .Binary, probability_of: .Some(levels[yes].clone()), otherwise: .Some(levels[no].clone()) },
         values: [is_value(code, yes) for code in codes],
     }
 }

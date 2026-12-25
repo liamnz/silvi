@@ -16,8 +16,8 @@ namespace silvi
     pub seed: u64
 }
 
-pub fn Fit.Options.asked(options: Fit.Options) -> Family.Choice {
-    Family.Choice { family: options.family, probability_of: options.probability_of.clone() }
+pub fn Fit.Options.asked(options: Fit.Options) -> Outcome.Asked {
+    Outcome.Asked { family: options.family, probability_of: options.probability_of.clone() }
 }
 
 pub fn Fit.Options.validate(options: Fit.Options) fails { Error } {

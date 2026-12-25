@@ -8,8 +8,8 @@ priv fn predict(file: str, model: str, trees: Option<u64>, save: Option<str>, ke
     let took = duration(timer)
     let total = predicted.predictions.len()
 
-    let family = predicted.family
-    let out = if family == .Binary { "Estimating ${subject(predicted.outcome, family, predicted.probability_of)}, for $file\n" } else { "Predicting ${predicted.outcome} for $file\n" }
+    let family = predicted.outcome.family
+    let out = if family == .Binary { "Estimating ${subject(predicted.outcome)}, for $file\n" } else { "Predicting ${predicted.outcome.name} for $file\n" }
     out.push("with $model, using ")
     if predicted.trees == predicted.trees_in_model {
         out.push("all ${count(predicted.trees)} of its trees")

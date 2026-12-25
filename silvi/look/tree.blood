@@ -1,11 +1,9 @@
 namespace silvi
 
 pub struct TreeLook {
-    pub outcome: str
+    pub outcome: Outcome
     pub rows: u64
     pub without_outcome: u64
-    pub family: Family
-    pub probability_of: Option<str>
     pub start: f64
     pub loss: f64
     pub loss_after: f64
@@ -13,11 +11,11 @@ pub struct TreeLook {
     pub skipped: Vec<Skipped>
 }
 
-pub fn tree(path: str, outcome: str, asked: Family.Choice, max_leaves: u64, min_rows: u64) -> TreeLook needs { std.sys.Fs, std.tasks.Tasks } fails { Error } {
+pub fn tree(path: str, outcome: str, asked: Outcome.Asked, max_leaves: u64, min_rows: u64) -> TreeLook needs { std.sys.Fs, std.tasks.Tasks } fails { Error } {
     read(path)?.tree_look(outcome, asked, max_leaves, min_rows)?
 }
 
-pub fn Table.tree_look(table: Table, outcome: str, asked: Family.Choice, max_leaves: u64, min_rows: u64) -> TreeLook needs { std.tasks.Tasks } fails { Error } {
+pub fn Table.tree_look(table: Table, outcome: str, asked: Outcome.Asked, max_leaves: u64, min_rows: u64) -> TreeLook needs { std.tasks.Tasks } fails { Error } {
     validate_min_rows(min_rows)?
     validate_max_leaves(max_leaves)?
     let training = table.training(outcome, asked, .None)?
@@ -25,8 +23,7 @@ pub fn Table.tree_look(table: Table, outcome: str, asked: Family.Choice, max_lea
     let loss = training.loss()
     training.learn(grown)
     TreeLook {
-        outcome: training.outcome, rows: training.fit_rows.len(), without_outcome: training.without_outcome,
-        family: training.family, probability_of: training.probability_of,
+        outcome: training.outcome, rows: training.rows.fit.len(), without_outcome: training.without_outcome,
         start: training.start, loss,
         loss_after: training.loss(),
         tree: grown.tree, skipped: training.skipped,

@@ -4,10 +4,7 @@ priv const MODEL_FORMAT: u64 = 3
 
 @derive(std.Json) pub struct Model {
     pub format: u64
-    pub outcome: str
-    pub family: Family
-    pub probability_of: Option<str>
-    pub otherwise: Option<str>
+    @std.Json(flatten) pub outcome: Outcome
     pub options: Fit.Options
     pub features: Vec<Model.Feature>
     pub ensemble: Ensemble
@@ -53,14 +50,14 @@ pub fn Model.Fitted.best_round(fitted: Model.Fitted) -> Fit.Round {
     format: u64
 }
 
-pub fn Training.model_features(training: Training) -> Vec<Model.Feature> {
-    [Model.Feature {
+pub fn Feature.in_model(feature: Feature) -> Model.Feature {
+    Model.Feature {
         name: feature.name.clone(),
         holds: match feature.binned.bins {
             .Cuts(_) => .Numbers,
             .Levels(levels) => .Text { levels: levels.clone() },
         },
-    } for feature in training.features]
+    }
 }
 
 pub fn Model.feature(model: Model, name: str) -> Option<u64> {
