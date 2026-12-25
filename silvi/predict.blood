@@ -49,7 +49,8 @@ priv fn Keep.names(keep: Keep, table: Table) -> Vec<str> fails { Error } {
     }
 }
 
-pub fn predict(data_path: str, model_path: str, trees: Option<u64>, save_to: Option<str>, keep: Keep) -> Predicted needs { std.sys.Fs } fails { Error } {
+pub fn predict(data_path: str, model_path: str, trees: Option<u64>, save_to: Option<str>, keep: Keep) -> Predicted
+    needs { std.sys.Fs } fails { Error } {
     if save_to is .None && (keep is .All || keep is .Columns(_)) {
         fail Error {
             message: "--keep chooses the columns that go into the saved file, but nothing is being saved.",
@@ -96,7 +97,9 @@ pub fn Table.predicted(table: Table, model: Model, trees: Option<u64>) -> Predic
 priv fn Model.outcomes_in(model: Model, table: Table) -> Option<Vec<f64>> {
     let column = table.columns.find({ column => column.name == model.outcome.name })?
     match (column.values, model.outcome.probability_of, model.outcome.otherwise) {
-        (.Numbers(actual), .None, .None) if model.outcome.family == .Binary => .Some([if x == 0.0 || x == 1.0 { x } else { std.f64.NAN } for x in actual]),
+        (.Numbers(actual), .None, .None) if model.outcome.family == .Binary => {
+            .Some([if x == 0.0 || x == 1.0 { x } else { std.f64.NAN } for x in actual])
+        }
         (.Numbers(actual), .None, .None) => .Some(actual.clone()),
         (.Text { codes, levels }, .Some(yes), .Some(no)) => {
             let of_level = [if level == yes { 1.0 } else if level == no { 0.0 } else { std.f64.NAN } for level in levels]
@@ -107,9 +110,13 @@ priv fn Model.outcomes_in(model: Model, table: Table) -> Option<Vec<f64>> {
 }
 
 priv fn Predicted.table(predicted: Predicted) -> Table {
+    let name = match predicted.outcome.family {
+        .Normal => "predicted_${predicted.outcome.name}",
+        .Binary => "probability_${predicted.outcome.name}",
+    }
     Table {
         rows: predicted.predictions.len(),
-        columns: [Column { name: if predicted.outcome.family == .Binary { "probability_${predicted.outcome.name}" } else { "predicted_${predicted.outcome.name}" }, values: .Numbers(predicted.predictions.clone()), missing: 0 }],
+        columns: [Column { name, values: .Numbers(predicted.predictions.clone()), missing: 0 }],
     }
 }
 
@@ -163,7 +170,10 @@ priv fn Model.step(model: Model, table: Table, node: Tree.Node) -> Step fails { 
                 (.Text { .. }, _) if !fitted_on_text => fail wrong_kind(name, "numbers", "text"),
                 (.Numbers(_), .Below { cut }) => .Below { column, cut, missing, yes, no },
                 (.Numbers(_), .Present) => .Present { column, missing, yes },
-                (.Text { levels, .. }, .OneOf { levels: chosen }) => .Level { column, missing, next: [model.next_for(name, level, missing, if chosen.any({ one => one == level }) { yes } else { no }) for level in levels] },
+                (.Text { levels, .. }, .OneOf { levels: chosen }) => {
+                    let next = [model.next_for(name, level, missing, if chosen.any({ one => one == level }) { yes } else { no }) for level in levels]
+                    .Level { column, missing, next }
+                }
                 (.Text { levels, .. }, .Present) => .Level { column, missing, next: [model.next_for(name, level, missing, yes) for level in levels] },
                 (.Numbers(_), .OneOf { .. }) => fail wrong_kind(name, "text", "numbers"),
                 (.Text { .. }, .Below { .. }) => fail wrong_kind(name, "numbers", "text"),

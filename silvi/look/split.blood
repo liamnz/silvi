@@ -13,23 +13,25 @@ pub struct SplitLook {
 pub struct SplitLook.Candidate {
     pub column: str
     pub question: Question
-    pub yes: SplitLook.Side
-    pub no: SplitLook.Side
+    pub yes: SplitLook.Branch
+    pub no: SplitLook.Branch
     pub missing_rows: u64
     pub missing_go: Side
     pub loss: f64
 }
 
-@derive(Copy) pub struct SplitLook.Side {
+@derive(Copy) pub struct SplitLook.Branch {
     pub rows: u64
     pub prediction: f64
 }
 
-pub fn split(path: str, outcome: str, asked: Outcome.Asked, min_rows: u64) -> SplitLook needs { std.sys.Fs, std.tasks.Tasks } fails { Error } {
+pub fn split(path: str, outcome: str, asked: Outcome.Asked, min_rows: u64) -> SplitLook
+    needs { std.sys.Fs, std.tasks.Tasks } fails { Error } {
     read(path)?.split_look(outcome, asked, min_rows)?
 }
 
-pub fn Table.split_look(table: Table, outcome: str, asked: Outcome.Asked, min_rows: u64) -> SplitLook needs { std.tasks.Tasks } fails { Error } {
+pub fn Table.split_look(table: Table, outcome: str, asked: Outcome.Asked, min_rows: u64) -> SplitLook
+    needs { std.tasks.Tasks } fails { Error } {
     validate_min_rows(min_rows)?
     let training = table.training(outcome, asked, .None)?
     let loss = training.loss()
@@ -44,8 +46,8 @@ pub fn Table.split_look(table: Table, outcome: str, asked: Outcome.Asked, min_ro
             candidates.push(SplitLook.Candidate {
                 column,
                 question: choice.question,
-                yes: SplitLook.Side { rows: choice.yes.rows, prediction: mean + choice.yes.weighted_residual / choice.yes.rows.to_f64() },
-                no: SplitLook.Side { rows: choice.no.rows, prediction: mean + choice.no.weighted_residual / choice.no.rows.to_f64() },
+                yes: SplitLook.Branch { rows: choice.yes.rows, prediction: mean + choice.yes.weighted_residual / choice.yes.rows.to_f64() },
+                no: SplitLook.Branch { rows: choice.no.rows, prediction: mean + choice.no.weighted_residual / choice.no.rows.to_f64() },
                 missing_rows: choice.missing_rows,
                 missing_go: choice.missing_go,
                 loss: training.loss_after_first_split(loss, mean, choice),

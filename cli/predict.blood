@@ -2,7 +2,8 @@ namespace silvi_cli
 
 priv const ROWS_SHOWN: u64 = 8
 
-priv fn predict(file: str, model: str, trees: Option<u64>, save: Option<str>, keep: silvi.Keep) -> str needs { std.sys.Fs, std.sys.Clock } fails { silvi.Error } {
+priv fn predict(file: str, model: str, trees: Option<u64>, save: Option<str>, keep: silvi.Keep) -> str
+    needs { std.sys.Fs, std.sys.Clock } fails { silvi.Error } {
     let timer = std.time.Timer.start()
     let predicted = silvi.predict(file, model, trees, save, keep)?
     let took = duration(timer)

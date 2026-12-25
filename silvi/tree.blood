@@ -52,10 +52,6 @@ pub fn Tree.leaves(tree: Tree) -> u64 {
     tree.nodes.count { node => node is .Leaf { .. } }
 }
 
-pub fn Tree.loss_removed(tree: Tree) -> f64 {
-    tree.nodes.fold(0.0) { sum, node => if node is .Split { loss_removed, .. } { sum + loss_removed } else { sum } }
-}
-
 pub fn Tree.grows_downward(tree: Tree) -> bool {
     if tree.nodes.is_empty() { return false }
     for at in 0..tree.nodes.len() {

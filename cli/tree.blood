@@ -1,6 +1,7 @@
 namespace silvi_cli
 
-priv fn tree(file: str, outcome: str, asked: silvi.Outcome.Asked, leaves: u64, min_rows: u64) -> str needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } fails { silvi.Error } {
+priv fn tree(file: str, outcome: str, asked: silvi.Outcome.Asked, leaves: u64, min_rows: u64) -> str
+    needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } fails { silvi.Error } {
     let timer = std.time.Timer.start()
     let look = silvi.tree(file, outcome, asked, leaves, min_rows)?
     let took = duration(timer)
@@ -32,7 +33,8 @@ priv fn draw(mut out: str, look: silvi.TreeLook, at: silvi.Tree.NodeId, indent: 
     match look.tree.node(at) {
         .Leaf { rows, value } => out.push("predict ${number(look.prediction(value))} for ${silvi_cli.rows(rows)}\n"),
         .Split { column, question, missing_rows, missing_go, loss_removed, grown, yes, no, .. } => {
-            out.push("[$grown] $column ${short(question)}?  removes ${if look.outcome.family == .Binary { "about " } else { "" }}${percent(loss_removed / look.loss)} of the loss")
+            let about = if look.outcome.family == .Binary { "about " } else { "" }
+            out.push("[$grown] $column ${short(question)}?  removes $about${percent(loss_removed / look.loss)} of the loss")
             if missing_rows > 0 {
                 out.push(", ${count(missing_rows)} with no value go to ${missing_go.name()}")
             }

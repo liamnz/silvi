@@ -121,7 +121,8 @@ priv fn trimmed(data: [u8], cell: Cell) -> [u8] {
     data[cell.at..cell.at + cell.len].trim_ascii()
 }
 
-priv fn Grid.column(grid: Grid, data: [u8], column: u64, rows: u64, move name: str, move as_numbers: Option<Vec<f64>>) -> Column fails { Error } {
+priv fn Grid.column(grid: Grid, data: [u8], column: u64, rows: u64, move name: str, move as_numbers: Option<Vec<f64>>) -> Column
+    fails { Error } {
     if as_numbers is .Some(numbers) {
         let missing = numbers.count { x => std.f64.is_nan(x) }
         return Column { name, values: .Numbers(numbers), missing }

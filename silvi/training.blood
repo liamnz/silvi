@@ -20,7 +20,8 @@ pub struct Skipped {
     NoAllowedCut
 }
 
-pub fn Table.training(table: Table, outcome: str, asked: Outcome.Asked, held_out: Option<HeldOut>) -> Training needs { std.tasks.Tasks } fails { Error } {
+pub fn Table.training(table: Table, outcome: str, asked: Outcome.Asked, held_out: Option<HeldOut>) -> Training
+    needs { std.tasks.Tasks } fails { Error } {
     let read = table.column(outcome)?.outcomes(asked)?
     let family = read.outcome.family
     let with_outcome = table.rows_with(read.values, outcome)?
@@ -101,7 +102,8 @@ priv fn Column.feature(usable: Column, fit_rows: [u32]) -> Result<Feature, Skipp
     .Ok(Feature { name: usable.name.clone(), binned: Binned { codes: bins.codes(usable), bins } })
 }
 
-pub fn Training.grow(training: Training, max_leaves: u64, min_rows: u64) -> Grown needs { std.tasks.Tasks } requires max_leaves >= 1 && min_rows >= 1 {
+pub fn Training.grow(training: Training, max_leaves: u64, min_rows: u64) -> Grown
+    needs { std.tasks.Tasks } requires max_leaves >= 1 && min_rows >= 1 {
     grow(training.features, training.working, training.rows, max_leaves, min_rows, training.outcome.family.loss_removed_per_explained())
 }
 

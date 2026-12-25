@@ -2,7 +2,8 @@ namespace silvi_cli
 
 priv const ROUNDS_SHOWN: [u64; 10] = [0, 1, 2, 5, 10, 20, 50, 100, 200, 500]
 
-priv fn fit(file: str, outcome: str, options: silvi.Fit.Options, save_to: str) -> str needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } fails { silvi.Error } {
+priv fn fit(file: str, outcome: str, options: silvi.Fit.Options, save_to: str) -> str
+    needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } fails { silvi.Error } {
     let timer = std.time.Timer.start()
     let fitted = silvi.fit(file, outcome, options, save_to)?
     let took = duration(timer)
@@ -17,7 +18,21 @@ priv fn fit(file: str, outcome: str, options: silvi.Fit.Options, save_to: str) -
     if has_held_out { out.push(", ${rows(record.held_out_rows)} held out to check on") }
     if fitted.without_outcome > 0 { out.push(", ${rows(fitted.without_outcome)} left out for having no outcome") }
     out.push("\n\n")
-    out.push("  trees  ${right(family.loss_short_name(), 12)}")
+    out.push(curve(record, family, grown, kept))
+    for skipped in fitted.skipped {
+        out.push("${skipped.column} was ${why_skipped(skipped.reason, options.min_rows)}.\n")
+    }
+    out.push("${trees(grown)} of up to ${count(options.max_leaves)} leaves, step size ${number(options.step_size)}, fitted in $took.\n")
+    out.push(ending(fitted, grown, kept))
+    out.push("${loss_meaning(family)}\n")
+    out.push(if fitted.replaced_model { "The model is saved in $save_to, replacing the one that was there." } else { "The model is saved in $save_to." })
+    out.push(" Use it with: silvi predict FILE --model $save_to\n")
+    out
+}
+
+priv fn curve(record: silvi.Model.Fitted, family: silvi.Family, grown: u64, kept: u64) -> str {
+    let has_held_out = record.held_out_rows > 0
+    let out = "  trees  ${right(family.loss_short_name(), 12)}"
     if has_held_out { out.push("  on held-out rows") }
     out.push("\n  ─────  ────────────")
     if has_held_out { out.push("  ────────────────") }
@@ -34,10 +49,14 @@ priv fn fit(file: str, outcome: str, options: silvi.Fit.Options, save_to: str) -
         out.push("\n")
     }
     out.push("\n")
-    for skipped in fitted.skipped {
-        out.push("${skipped.column} was ${why_skipped(skipped.reason, options.min_rows)}.\n")
-    }
-    out.push("${trees(grown)} of up to ${count(options.max_leaves)} leaves, step size ${number(options.step_size)}, fitted in $took.\n")
+    out
+}
+
+priv fn ending(fitted: silvi.Fit, grown: u64, kept: u64) -> str {
+    let record = fitted.model.fitted
+    let family = fitted.model.outcome.family
+    let has_held_out = record.held_out_rows > 0
+    let out = ""
     if grown == 0 {
         out.push("No question about any column removes any loss, so the model predicts the same for every row.\n")
     } else if fitted.ended == .NoLossToRemove {
@@ -55,8 +74,5 @@ priv fn fit(file: str, outcome: str, options: silvi.Fit.Options, save_to: str) -
     if record.rounds[record.rounds.len() - 1].loss > record.rounds[0].loss {
         out.push("The ${family.loss_short_name()} ended higher than it started: each tree stepped too far. Fit again with a smaller --step-size.\n")
     }
-    out.push("${loss_meaning(family)}\n")
-    out.push(if fitted.replaced_model { "The model is saved in $save_to, replacing the one that was there." } else { "The model is saved in $save_to." })
-    out.push(" Use it with: silvi predict FILE --model $save_to\n")
     out
 }

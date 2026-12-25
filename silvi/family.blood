@@ -13,13 +13,6 @@ pub fn Family.parse(name: str) -> Family fails { Error } {
     }
 }
 
-pub fn Family.name(family: Family) -> str {
-    match family {
-        .Normal => "normal",
-        .Binary => "binary",
-    }
-}
-
 pub fn Family.mean(family: Family, score: f64) -> f64 {
     match family {
         .Normal => score,
