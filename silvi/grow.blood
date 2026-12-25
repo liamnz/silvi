@@ -20,18 +20,18 @@ priv struct Growing {
 }
 
 @derive(Copy) priv struct Divided {
-    yes: Stretch
-    no: Stretch
+    priv yes: Stretch
+    priv no: Stretch
 }
 
 pub fn grow(features: [Feature], working: Working, rows: Rows, max_leaves: u64, min_rows: u64, loss_per_explained: f64) -> Grown
     needs { std.tasks.Tasks } requires max_leaves >= 1 && min_rows >= 1 {
-    let grown = Grown { tree: Tree { nodes: [] }, leaves: [], rows: Rows { fit: rows.fit.clone(), held_out: rows.held_out.clone() } }
+    let grown = Grown { tree: Tree { nodes: [] }, leaves: [], rows: rows.clone() }
     let spare: Vec<u32> = Vec.filled(std.num.max(rows.fit.len(), rows.held_out.len()), 0)
     let fit_rows = rows.fit.len().to_f64()
     let root_sums = working.total(rows.fit)
     let root = Grown.Leaf {
-        node: grown.tree.add_leaf(root_sums), value: root_sums.mean_residual(),
+        node: grown.tree.push_leaf(root_sums), value: root_sums.mean_residual(),
         fit: Stretch { from: 0, to: rows.fit.len() }, held_out: Stretch { from: 0, to: rows.held_out.len() },
     }
     let growing: Vec<Growing> = []
@@ -40,14 +40,14 @@ pub fn grow(features: [Feature], working: Working, rows: Rows, max_leaves: u64, 
     while leaves < max_leaves {
         let .Some(Growing { leaf, histograms: larger, choice }) = take_most_promising(mut growing) else { break }
         let codes = features[choice.feature].binned.codes
-        let fit = divided(mut grown.rows.fit, leaf.fit, codes, choice.bucket_goes_yes, mut spare)
-        let held_out = divided(mut grown.rows.held_out, leaf.held_out, codes, choice.bucket_goes_yes, mut spare)
+        let fit = divide(mut grown.rows.fit, leaf.fit, codes, choice.bucket_goes_yes, mut spare)
+        let held_out = divide(mut grown.rows.held_out, leaf.held_out, codes, choice.bucket_goes_yes, mut spare)
         let yes_is_smaller = fit.yes.len() <= fit.no.len()
         let smaller_side = if yes_is_smaller { fit.yes } else { fit.no }
         let smaller = histograms(features, working, grown.rows.fit[smaller_side.from..smaller_side.to])
         for feature in 0..larger.len() { subtract(mut larger[feature], smaller[feature]) }
-        let yes = Grown.Leaf { node: grown.tree.add_leaf(choice.yes), value: choice.yes.mean_residual(), fit: fit.yes, held_out: held_out.yes }
-        let no = Grown.Leaf { node: grown.tree.add_leaf(choice.no), value: choice.no.mean_residual(), fit: fit.no, held_out: held_out.no }
+        let yes = Grown.Leaf { node: grown.tree.push_leaf(choice.yes), value: choice.yes.mean_residual(), fit: fit.yes, held_out: held_out.yes }
+        let no = Grown.Leaf { node: grown.tree.push_leaf(choice.no), value: choice.no.mean_residual(), fit: fit.no, held_out: held_out.no }
         grown.tree.nodes[leaf.node.index()] = .Split {
             column: features[choice.feature].name.clone(),
             question: choice.question,
@@ -59,13 +59,9 @@ pub fn grow(features: [Feature], working: Working, rows: Rows, max_leaves: u64, 
             yes: yes.node,
             no: no.node,
         }
-        if yes_is_smaller {
-            consider(features, mut grown, mut growing, yes, move smaller, min_rows)
-            consider(features, mut grown, mut growing, no, move larger, min_rows)
-        } else {
-            consider(features, mut grown, mut growing, yes, move larger, min_rows)
-            consider(features, mut grown, mut growing, no, move smaller, min_rows)
-        }
+        let (yes_histograms, no_histograms) = if yes_is_smaller { (smaller, larger) } else { (larger, smaller) }
+        consider(features, mut grown, mut growing, yes, move yes_histograms, min_rows)
+        consider(features, mut grown, mut growing, no, move no_histograms, min_rows)
         leaves += 1
     }
     for unfinished in move growing { grown.leaves.push(unfinished.leaf) }
@@ -89,12 +85,12 @@ priv fn take_most_promising(mut growing: Vec<Growing>) -> Option<Growing> {
     .Some(growing.swap_remove(best) catch { NotFound { .. } => return .None })
 }
 
-priv fn divided(mut rows: Vec<u32>, leaf: Stretch, codes: [u8], bucket_goes_yes: [bool], mut spare: [u32]) -> Divided {
+priv fn divide(mut rows: Vec<u32>, leaf: Stretch, codes: [u8], bucket_goes_yes: [bool], mut spare: [u32]) -> Divided {
     let cut = leaf.from + divide_in_place(mut rows[leaf.from..leaf.to], codes, bucket_goes_yes, mut spare)
     Divided { yes: Stretch { from: leaf.from, to: cut }, no: Stretch { from: cut, to: leaf.to } }
 }
 
-priv fn Tree.add_leaf(mut tree: Tree, sums: Sums) -> Tree.NodeId {
+priv fn Tree.push_leaf(mut tree: Tree, sums: Sums) -> Tree.NodeId {
     tree.nodes.push(.Leaf { rows: sums.rows, value: sums.mean_residual() })
     Tree.NodeId { raw: (tree.nodes.len() - 1).to_u32() }
 }

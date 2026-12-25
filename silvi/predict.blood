@@ -164,7 +164,7 @@ priv fn Model.step(model: Model, table: Table, node: Tree.Node) -> Step fails { 
                 }
             }
             if table.columns[column].missing == table.rows { return .Always(missing) }
-            let fitted_on_text = model.feature(name) is .Some(feature) && model.features[feature].holds is .Text { .. }
+            let fitted_on_text = model.feature_index(name) is .Some(feature) && model.features[feature].holds is .Text { .. }
             match (table.columns[column].values, question) {
                 (.Numbers(_), _) if fitted_on_text => fail wrong_kind(name, "text", "numbers"),
                 (.Text { .. }, _) if !fitted_on_text => fail wrong_kind(name, "numbers", "text"),
@@ -183,7 +183,7 @@ priv fn Model.step(model: Model, table: Table, node: Tree.Node) -> Step fails { 
 }
 
 priv fn Model.next_for(model: Model, name: str, level: str, unseen: Tree.NodeId, seen: Tree.NodeId) -> Tree.NodeId {
-    let .Some(feature) = model.feature(name) else { return unseen }
+    let .Some(feature) = model.feature_index(name) else { return unseen }
     if model.features[feature].holds is .Text { levels } && levels.any({ fitted => fitted == level }) { seen } else { unseen }
 }
 

@@ -36,7 +36,7 @@ priv fn with_commas(digits: str) -> str {
         if i > 0 && (whole - i) % 3 == 0 { out.push(",") }
         out.push(digits[i..i + 1])
     }
-    out.push(digits[whole..digits.len()])
+    out.push(digits[whole..])
     out
 }
 

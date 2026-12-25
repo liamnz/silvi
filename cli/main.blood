@@ -102,7 +102,7 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Cloc
     try {
         let words = std.os.args()
         let command = cli.parse<Command>(if words.is_empty() { ["--help"] } else { words })?
-        let output = provide { std.tasks.PoolTasks } { run(command)? }
+        let output = provide { std.tasks.PoolTasks } { run(move command)? }
         std.sys.Stdio.write_out_or_broken_pipe(output)?
         0
     } catch {
@@ -118,18 +118,18 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Cloc
     }
 }
 
-pub fn run(command: Command) -> str needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } fails { silvi.Error } {
-    match command {
+pub fn run(move command: Command) -> str needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } fails { silvi.Error } {
+    match move command {
         .Columns { file } => columns(file)?,
         .Bins { file, column, buckets, all } => bins(file, column, buckets, all)?,
         .Split { file, outcome, family, probability_of, min_rows } => {
-            split(file, outcome, silvi.Outcome.Asked.from_words(family, probability_of)?, min_rows)?
+            split(file, outcome, silvi.Outcome.Options.from_words(family, probability_of)?, min_rows)?
         }
         .Tree { file, outcome, family, probability_of, leaves, min_rows } => {
-            tree(file, outcome, silvi.Outcome.Asked.from_words(family, probability_of)?, leaves, min_rows)?
+            tree(file, outcome, silvi.Outcome.Options.from_words(family, probability_of)?, leaves, min_rows)?
         }
         .Fit { file, outcome, family, probability_of, trees, step_size, leaves, min_rows, held_out, seed, patience, save } => {
-            let asked = silvi.Outcome.Asked.from_words(family, probability_of)?
+            let asked = silvi.Outcome.Options.from_words(family, probability_of)?
             let options = silvi.Fit.Options {
                 trees, step_size, max_leaves: leaves, min_rows,
                 held_out: if held_out == 0.0 { .None } else { .Some(silvi.HeldOut { share: held_out, seed }) },

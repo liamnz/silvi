@@ -1,6 +1,6 @@
 namespace silvi_cli
 
-priv fn split(file: str, outcome: str, asked: silvi.Outcome.Asked, min_rows: u64) -> str
+priv fn split(file: str, outcome: str, asked: silvi.Outcome.Options, min_rows: u64) -> str
     needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } fails { silvi.Error } {
     let timer = std.time.Timer.start()
     let look = silvi.split(file, outcome, asked, min_rows)?

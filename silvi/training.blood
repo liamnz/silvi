@@ -20,13 +20,13 @@ pub struct Skipped {
     NoAllowedCut
 }
 
-pub fn Table.training(table: Table, outcome: str, asked: Outcome.Asked, held_out: Option<HeldOut>) -> Training
+pub fn Table.training(table: Table, outcome: str, asked: Outcome.Options, held_out: Option<HeldOut>) -> Training
     needs { std.tasks.Tasks } fails { Error } {
     let read = table.column(outcome)?.outcomes(asked)?
     let family = read.outcome.family
     let with_outcome = table.rows_with(read.values, outcome)?
     let outcomes = gathered(read.values, with_outcome)
-    let rows = Rows.with_some_held_out(outcomes.len(), held_out)?
+    let rows = Rows.new(outcomes.len(), held_out)?
     let mean = family.mean_outcome(outcomes, rows.fit)?
 
     let features: Vec<Feature> = []
@@ -44,7 +44,7 @@ pub fn Table.training(table: Table, outcome: str, asked: Outcome.Asked, held_out
         without_outcome: table.rows - with_outcome.len(),
         rows, features, skipped,
         start: family.score(mean),
-        working: Working.at_mean(family, move outcomes, mean),
+        working: Working.new(family, move outcomes, mean),
     }
 }
 
@@ -65,7 +65,7 @@ priv fn Table.rows_with(table: Table, values: [f64], outcome: str) -> Vec<u32> f
     with_outcome
 }
 
-priv fn Rows.with_some_held_out(count: u64, held_out: Option<HeldOut>) -> Rows fails { Error } {
+priv fn Rows.new(count: u64, held_out: Option<HeldOut>) -> Rows fails { Error } {
     let is_held_out: Vec<bool> = if held_out is .Some(HeldOut { share, seed }) {
         let rng = std.rand.seeded(seed)
         [rng.unit() < share for _ in 0..count]

@@ -5,7 +5,8 @@ priv const ROUNDS_SHOWN: [u64; 10] = [0, 1, 2, 5, 10, 20, 50, 100, 200, 500]
 priv fn fit(file: str, outcome: str, options: silvi.Fit.Options, save_to: str) -> str
     needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } fails { silvi.Error } {
     let timer = std.time.Timer.start()
-    let fitted = silvi.fit(file, outcome, options, save_to)?
+    let saved = silvi.fit(file, outcome, options, save_to)?
+    let fitted = saved.fit
     let took = duration(timer)
     let record = fitted.model.fitted
     let grown = fitted.grown
@@ -25,7 +26,7 @@ priv fn fit(file: str, outcome: str, options: silvi.Fit.Options, save_to: str) -
     out.push("${trees(grown)} of up to ${count(options.max_leaves)} leaves, step size ${number(options.step_size)}, fitted in $took.\n")
     out.push(ending(fitted, grown, kept))
     out.push("${loss_meaning(family)}\n")
-    out.push(if fitted.replaced_model { "The model is saved in $save_to, replacing the one that was there." } else { "The model is saved in $save_to." })
+    out.push(if saved.replaced_model { "The model is saved in $save_to, replacing the one that was there." } else { "The model is saved in $save_to." })
     out.push(" Use it with: silvi predict FILE --model $save_to\n")
     out
 }
@@ -57,12 +58,11 @@ priv fn ending(fitted: silvi.Fit, grown: u64, kept: u64) -> str {
     let family = fitted.model.outcome.family
     let has_held_out = record.held_out_rows > 0
     let out = ""
-    if grown == 0 {
-        out.push("No question about any column removes any loss, so the model predicts the same for every row.\n")
-    } else if fitted.ended == .NoLossToRemove {
-        out.push("silvi stopped early: after ${trees(grown)} no question removed any more loss.\n")
-    } else if fitted.ended == .HeldOutStalled {
-        out.push("silvi stopped early: the ${family.loss_short_name()} on held-out rows had not improved for ${trees(grown - kept)} in a row.\n")
+    match fitted.ended {
+        .AllTreesGrown => {}
+        .NoLossToRemove if grown == 0 => out.push("No question about any column removes any loss, so the model predicts the same for every row.\n"),
+        .NoLossToRemove => out.push("silvi stopped early: after ${trees(grown)} no question removed any more loss.\n"),
+        .HeldOutStalled => out.push("silvi stopped early: the ${family.loss_short_name()} on held-out rows had not improved for ${trees(grown - kept)} in a row.\n"),
     }
     if kept == 0 && grown > 0 {
         out.push("No tree lowered the ${family.loss_short_name()} on held-out rows, so the model keeps none and predicts the same for every row.\n")

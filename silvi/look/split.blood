@@ -25,12 +25,12 @@ pub struct SplitLook.Candidate {
     pub prediction: f64
 }
 
-pub fn split(path: str, outcome: str, asked: Outcome.Asked, min_rows: u64) -> SplitLook
+pub fn split(path: str, outcome: str, asked: Outcome.Options, min_rows: u64) -> SplitLook
     needs { std.sys.Fs, std.tasks.Tasks } fails { Error } {
     read(path)?.split_look(outcome, asked, min_rows)?
 }
 
-pub fn Table.split_look(table: Table, outcome: str, asked: Outcome.Asked, min_rows: u64) -> SplitLook
+pub fn Table.split_look(table: Table, outcome: str, asked: Outcome.Options, min_rows: u64) -> SplitLook
     needs { std.tasks.Tasks } fails { Error } {
     validate_min_rows(min_rows)?
     let training = table.training(outcome, asked, .None)?

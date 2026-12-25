@@ -123,7 +123,7 @@ test "a side whose summed weight is too small is not split off" {
 
 test "the first split of a binary outcome shows each side's own rate and the log loss it gives" {
     provide { std.tasks.PoolTasks } {
-        let look = Table.parse_csv("x,y\n1,0\n2,0\n3,0\n4,1\n5,1\n6,1\n7,1\n8,0\n")?.split_look("y", Outcome.Asked {}, 4)?
+        let look = Table.parse_csv("x,y\n1,0\n2,0\n3,0\n4,1\n5,1\n6,1\n7,1\n8,0\n")?.split_look("y", Outcome.Options {}, 4)?
         let best = look.candidates[0]
         assert near(best.yes.prediction, 0.25) && near(best.no.prediction, 0.75)
         assert near(best.loss, -(0.75 * std.f64.ln(0.75) + 0.25 * std.f64.ln(0.25)))

@@ -47,7 +47,7 @@ pub fn Model.Fitted.best_round(fitted: Model.Fitted) -> Fit.Round {
 }
 
 @derive(Copy, std.Json) priv struct Model.Stamp {
-    format: u64
+    priv format: u64
 }
 
 pub fn Feature.in_model(feature: Feature) -> Model.Feature {
@@ -60,7 +60,7 @@ pub fn Feature.in_model(feature: Feature) -> Model.Feature {
     }
 }
 
-pub fn Model.feature(model: Model, name: str) -> Option<u64> {
+pub fn Model.feature_index(model: Model, name: str) -> Option<u64> {
     model.features.find_index { feature => feature.name == name }
 }
 
@@ -97,7 +97,7 @@ pub fn Model.parse_json(text: [u8]) -> Model fails { Error } {
 
 priv fn Model.can_ask(model: Model, node: Tree.Node) -> bool {
     let .Split { column, question, .. } = node else { return true }
-    let .Some(feature) = model.feature(column) else { return false }
+    let .Some(feature) = model.feature_index(column) else { return false }
     match (model.features[feature].holds, question) {
         (.Numbers, .Below { .. }) => true,
         (.Text { .. }, .OneOf { .. }) => true,

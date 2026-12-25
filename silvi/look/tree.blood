@@ -15,12 +15,12 @@ pub fn TreeLook.prediction(look: TreeLook, leaf_value: f64) -> f64 {
     look.outcome.family.mean(look.start + leaf_value)
 }
 
-pub fn tree(path: str, outcome: str, asked: Outcome.Asked, max_leaves: u64, min_rows: u64) -> TreeLook
+pub fn tree(path: str, outcome: str, asked: Outcome.Options, max_leaves: u64, min_rows: u64) -> TreeLook
     needs { std.sys.Fs, std.tasks.Tasks } fails { Error } {
     read(path)?.tree_look(outcome, asked, max_leaves, min_rows)?
 }
 
-pub fn Table.tree_look(table: Table, outcome: str, asked: Outcome.Asked, max_leaves: u64, min_rows: u64) -> TreeLook
+pub fn Table.tree_look(table: Table, outcome: str, asked: Outcome.Options, max_leaves: u64, min_rows: u64) -> TreeLook
     needs { std.tasks.Tasks } fails { Error } {
     validate_min_rows(min_rows)?
     validate_max_leaves(max_leaves)?

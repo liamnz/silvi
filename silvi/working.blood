@@ -12,7 +12,7 @@ pub struct Working {
     pub weights: Option<Vec<f64>>
 }
 
-pub fn Working.at_mean(family: Family, move outcomes: Vec<f64>, mean: f64) -> Working {
+pub fn Working.new(family: Family, move outcomes: Vec<f64>, mean: f64) -> Working {
     let weights: Option<Vec<f64>> = if family.working_weight(mean) is .Some(weight) { .Some(Vec.filled(outcomes.len(), weight)) } else { .None }
     Working {
         scores: Vec.filled(outcomes.len(), family.score(mean)),
