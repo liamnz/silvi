@@ -28,6 +28,16 @@ A modern gradient boosted tree library that is a joy to use. It builds on 30 yea
 - Keep docs light: only this file, README.md (how to run and use silvi), DESIGN.md (the shape of the system) and ROADMAP.md (the intended direction of development). Usage details go in the CLI help. Don't log small decisions; the code is the record. Changing our minds and the architecture is fine.
 - **Commit straight to main.** No pull requests or review ceremony.
 - **Every piece of work ends at the CLI.** Slice work thin enough that each piece finishes with a `silvi` command Liam can run and see output from, even if the output is intermediate or a prototype.
+- **Tidy as we go, without being asked.** Each piece of work ends with a coherence pass over the code it touched, before the handover. After every few features, do the same for the whole codebase against DESIGN.md. A pass doesn't change what silvi does, so make its decisions without asking Liam, and ask only if something would change how silvi looks or behaves. What to look for:
+  - Does each file hold one stage, and use only the files above it in DESIGN.md's list?
+  - Is anything `pub` that only the library uses? Is anything unused?
+  - Is each fact stated once, or do several structs carry the same fields?
+  - Does a function receive more than it needs? Is one bundle being handed to everything?
+  - Do all the families take one path, with any fast path named?
+  - Is the CLI doing arithmetic, or the library talking about flags?
+  - Does one name mean one thing? Would a line or a function read better in two?
+  - Do DESIGN.md, ROADMAP.md and README.md still describe the code?
+  - Check it: record every command's output before and compare after. Reordering floating-point sums can tip a near-tied split, so compare models tree by tree and say so if a figure moves.
 - **Hand over to build intuition, not to explain everything.** With each piece, give the command to run, what to notice in the output, and one idea about Blood or about how silvi works inside, explained simply. Liam doesn't need every detail. (This format is a starting point; change it if it isn't working.)
 - Liam prefers intuitive, example-led explanations.
 

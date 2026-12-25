@@ -50,8 +50,30 @@ Growers do no arithmetic of their own. They call the **Kernel**, which offers th
 - **Recipe.** An ordered list of fitted preparation steps. Readable with `silvi inspect`.
 - **Tree.** Splits are stored in the data's own units ("income < 5.03", "region is one of A, C"), not as bucket numbers. So prediction and reading a tree never need the bins.
 - **Ensemble.** A starting value and the trees, each scaled by the step size.
+- **Outcome.** The outcome's name, its family and, for a yes or no outcome, which value the probability is of. Decided once when the data is read, then carried by the model, the predictions and the looks.
+- **Working.** What the Fitter keeps for each row while it fits: the outcome, the current score, the working residual and the working weight. Every family keeps the same four. A family that weighs every row equally has no weights at all, which is the one fast path.
+- **Rows.** The rows to learn from and the rows held out. The Grower divides both as it splits, so a finished tree already knows which leaf every row is in.
 - **Event.** A small record such as "data read", "column dropped", "split considered", "round finished" or "trial finished". The terminal output, the trace file and the report are all just views of events.
 - **Trace file.** The events saved as an Arrow table, one row per event, so it opens in Python, R and other tools as ordinary data. It is written in batches as training runs (Arrow's streaming form, which needs no closing footer), so `--watch` can read it while it grows and a crashed run keeps everything written so far. By default it keeps only the best few runners-up for each split, with an option to record every candidate. A command prints a trace as readable text or exports it to CSV, and to Parquet once silvi can write Parquet.
+
+### Where the code lives
+
+The library is one flat namespace, `silvi`, with one file per stage. Read from the top and each file uses only the ones above it:
+
+```
+silvi/
+  error  table  csv  read        a file becomes a Table
+  family  outcome                what is being predicted, and its loss
+  bins                           columns become bucket codes
+  kernel                         histograms, best cut, dividing rows
+  tree  split  working  grow     the Grower and what it is handed
+  options  training  model  fit  the Fitter and the Model it makes
+  predict                        the Predictor
+  look/                          the look-inside commands: columns, bins, split, tree, bench
+cli/                             one file per command, plus shared text helpers
+```
+
+Only the verbs, the data they take and return, and the parts meant to be swapped are `pub`. Everything else is `priv`.
 
 ### Rules that keep it coherent
 

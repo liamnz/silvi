@@ -28,4 +28,4 @@ A small set we use for demos, tests and speed comparisons, one per kind of probl
 
 ## Now
 
-Blood is out, as an early pre-alpha. Starting phase 1.
+Phase 2 is under way. The look-inside commands, `bench`, `fit` and `predict` work on CSV, for outcomes that are a number or a yes or no, with early stopping. Still to come in this phase: Arrow IPC, outcomes with several categories and live terminal output.
