@@ -4,7 +4,7 @@ priv fn split(file: str, outcome: str, asked: silvi.Outcome.Asked, min_rows: u64
     let timer = std.time.Timer.start()
     let look = silvi.split(file, outcome, asked, min_rows)?
     let took = duration(timer)
-    let before = shown_loss(look.outcome.family, look.loss)
+    let before = look.outcome.family.reported_loss(look.loss)
 
     let binary = look.outcome.family == .Binary
     let out = if binary { "Estimating ${subject(look.outcome)}, from $file\n" } else { "Predicting ${look.outcome.name} from $file\n" }
@@ -24,7 +24,7 @@ priv fn split(file: str, outcome: str, asked: silvi.Outcome.Asked, min_rows: u64
         return out
     }
     let best = look.candidates[0]
-    let after = shown_loss(look.outcome.family, best.loss)
+    let after = look.outcome.family.reported_loss(best.loss)
     let rows_width = std.num.max(std.text.str_width(count(best.yes.rows)), std.text.str_width(count(best.no.rows)))
     out.push("The best first question, out of every column and every bucket:\n\n")
     out.push("  ${full(best.column, best.question)}?\n")
@@ -33,7 +33,7 @@ priv fn split(file: str, outcome: str, asked: silvi.Outcome.Asked, min_rows: u64
     if best.missing_rows > 0 {
         out.push("The ${count(best.missing_rows)} rows with no ${best.column} go to \"${best.missing_go.name()}\", the side they resemble more.\n")
     }
-    out.push("Now the ${loss_name(look.outcome.family)} is ${number(after)}, down ${percent(1.0 - after / before)}.\n\n")
+    out.push("Now the ${look.outcome.family.loss_name()} is ${number(after)}, down ${percent(1.0 - after / before)}.\n\n")
 
     out.push("Why not another column? Each column's best question, and the share of the loss it removes:\n\n")
     let column_width: u64 = 6

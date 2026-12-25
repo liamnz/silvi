@@ -64,27 +64,6 @@ pub fn subject(outcome: silvi.Outcome) -> str {
     }
 }
 
-pub fn shown_loss(family: silvi.Family, loss: f64) -> f64 {
-    match family {
-        .Normal => std.f64.sqrt(loss),
-        .Binary => loss,
-    }
-}
-
-pub fn loss_name(family: silvi.Family) -> str {
-    match family {
-        .Normal => "root mean squared error",
-        .Binary => "log loss",
-    }
-}
-
-pub fn loss_short(family: silvi.Family) -> str {
-    match family {
-        .Normal => "RMSE",
-        .Binary => "log loss",
-    }
-}
-
 pub fn loss_meaning(family: silvi.Family) -> str {
     match family {
         .Normal => "RMSE is the root mean squared error: the size of a typical error, in the outcome's own units.",

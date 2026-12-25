@@ -34,7 +34,7 @@ priv fn predict(file: str, model: str, trees: Option<u64>, save: Option<str>, ke
     if total > ROWS_SHOWN { out.push("  ${right("…", 6)}\n") }
     out.push("\n${rows(total)} predicted in $took.\n")
     if predicted.loss is .Some(loss) {
-        out.push("This file has the outcome too, so the model can be checked: its ${loss_name(family)} here is ${number(shown_loss(family, loss))}.\n")
+        out.push("This file has the outcome too, so the model can be checked: its ${family.loss_name()} here is ${number(family.reported_loss(loss))}.\n")
         if predicted.fitted_rows is .Some(fitted) { out.push(fitted_rows_caveat(fitted, family)) }
     }
     if save is .Some(path) {
@@ -53,5 +53,5 @@ priv fn fitted_rows_caveat(fitted: silvi.Predicted.FittedRows, family: silvi.Fam
     let .Some(held_out_loss) = fitted.held_out_loss else {
         return "But these are the very rows the model learned from, so that figure flatters it. Expect a bigger one on new rows.\n"
     }
-    "But these are the rows the model was fitted on, and it learned from ${count(fitted.fit_rows)} of them, so that figure flatters it.\nOn the ${count(fitted.held_out_rows)} rows it never saw, its ${loss_name(family)} was ${number(shown_loss(family, held_out_loss))}. Expect about that on new rows.\n"
+    "But these are the rows the model was fitted on, and it learned from ${count(fitted.fit_rows)} of them, so that figure flatters it.\nOn the ${count(fitted.held_out_rows)} rows it never saw, its ${family.loss_name()} was ${number(family.reported_loss(held_out_loss))}. Expect about that on new rows.\n"
 }

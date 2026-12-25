@@ -17,17 +17,17 @@ priv fn fit(file: str, outcome: str, options: silvi.Fit.Options, save_to: str) -
     if has_held_out { out.push(", ${rows(record.held_out_rows)} held out to check on") }
     if fitted.without_outcome > 0 { out.push(", ${rows(fitted.without_outcome)} left out for having no outcome") }
     out.push("\n\n")
-    out.push("  trees  ${right(loss_short(family), 12)}")
+    out.push("  trees  ${right(family.loss_short_name(), 12)}")
     if has_held_out { out.push("  on held-out rows") }
     out.push("\n  ─────  ────────────")
     if has_held_out { out.push("  ────────────────") }
     out.push("\n")
-    let first = shown_loss(family, record.rounds[0].held_out_loss ?? record.rounds[0].loss)
+    let first = family.reported_loss(record.rounds[0].held_out_loss ?? record.rounds[0].loss)
     for round in record.rounds {
         if !ROUNDS_SHOWN.any({ shown => shown == round.trees }) && round.trees != grown && round.trees != kept { continue }
-        out.push("  ${right(count(round.trees), 5)}  ${right(number(shown_loss(family, round.loss)), 12)}")
+        out.push("  ${right(count(round.trees), 5)}  ${right(number(family.reported_loss(round.loss)), 12)}")
         if round.held_out_loss is .Some(loss) {
-            let shown = shown_loss(family, loss)
+            let shown = family.reported_loss(loss)
             let bar = if first > 0.0 { std.f64.round(std.num.min(shown / first, 1.0) * 30.0).to_u64() } else { 0 }
             out.push("  ${right(number(shown), 16)}  ${std.text.repeat("█", bar)}")
         }
@@ -43,17 +43,17 @@ priv fn fit(file: str, outcome: str, options: silvi.Fit.Options, save_to: str) -
     } else if fitted.ended == .NoLossToRemove {
         out.push("silvi stopped early: after ${trees(grown)} no question removed any more loss.\n")
     } else if fitted.ended == .HeldOutStalled {
-        out.push("silvi stopped early: the ${loss_short(family)} on held-out rows had not improved for ${trees(grown - kept)} in a row.\n")
+        out.push("silvi stopped early: the ${family.loss_short_name()} on held-out rows had not improved for ${trees(grown - kept)} in a row.\n")
     }
     if kept == 0 && grown > 0 {
-        out.push("No tree lowered the ${loss_short(family)} on held-out rows, so the model keeps none and predicts the same for every row.\n")
+        out.push("No tree lowered the ${family.loss_short_name()} on held-out rows, so the model keeps none and predicts the same for every row.\n")
     } else if kept < grown {
-        out.push("The held-out ${loss_short(family)} was lowest at ${trees(kept)}, so the model keeps the first ${count(kept)}. Later trees fitted the rows they learned from better, but not new rows.\n")
+        out.push("The held-out ${family.loss_short_name()} was lowest at ${trees(kept)}, so the model keeps the first ${count(kept)}. Later trees fitted the rows they learned from better, but not new rows.\n")
     } else if has_held_out && record.best_round().trees < grown {
-        out.push("The held-out ${loss_short(family)} was lowest at ${count(record.best_round().trees)} trees. After that, more trees fitted the rows they learned from better, but not new rows.\n")
+        out.push("The held-out ${family.loss_short_name()} was lowest at ${count(record.best_round().trees)} trees. After that, more trees fitted the rows they learned from better, but not new rows.\n")
     }
     if record.rounds[record.rounds.len() - 1].loss > record.rounds[0].loss {
-        out.push("The ${loss_short(family)} ended higher than it started: each tree stepped too far. Fit again with a smaller --step-size.\n")
+        out.push("The ${family.loss_short_name()} ended higher than it started: each tree stepped too far. Fit again with a smaller --step-size.\n")
     }
     out.push("${loss_meaning(family)}\n")
     out.push(if fitted.replaced_model { "The model is saved in $save_to, replacing the one that was there." } else { "The model is saved in $save_to." })

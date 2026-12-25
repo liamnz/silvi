@@ -11,6 +11,10 @@ pub struct TreeLook {
     pub skipped: Vec<Skipped>
 }
 
+pub fn TreeLook.prediction(look: TreeLook, leaf_value: f64) -> f64 {
+    look.outcome.family.mean(look.start + leaf_value)
+}
+
 pub fn tree(path: str, outcome: str, asked: Outcome.Asked, max_leaves: u64, min_rows: u64) -> TreeLook needs { std.sys.Fs, std.tasks.Tasks } fails { Error } {
     read(path)?.tree_look(outcome, asked, max_leaves, min_rows)?
 }
